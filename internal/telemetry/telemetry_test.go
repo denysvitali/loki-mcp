@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
@@ -171,7 +171,7 @@ func findAttr(attrs []attribute.KeyValue, key string) (attribute.Value, bool) {
 	return attribute.Value{}, false
 }
 
-func TestToolHandlerMiddlewareSpanError(t *testing.T) {
+func TestToolMiddlewareSpanError(t *testing.T) {
 	sr := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
 	prev := otel.GetTracerProvider()
@@ -184,21 +184,21 @@ func TestToolHandlerMiddlewareSpanError(t *testing.T) {
 	errNext := errors.New("next failed")
 	tests := []struct {
 		name        string
-		next        func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error)
+		next        mcp.MethodHandler
 		wantErr     bool
 		wantAttr    bool
 		wantErrEvts int
 	}{
 		{
 			name: "nil error",
-			next: func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				return mcp.NewToolResultText("ok"), nil
+			next: func(context.Context, string, mcp.Request) (mcp.Result, error) {
+				return textResult("ok"), nil
 			},
 			wantAttr: false,
 		},
 		{
 			name: "go error",
-			next: func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			next: func(context.Context, string, mcp.Request) (mcp.Result, error) {
 				return nil, errNext
 			},
 			wantErr:     true,
@@ -207,21 +207,20 @@ func TestToolHandlerMiddlewareSpanError(t *testing.T) {
 		},
 		{
 			name: "result IsError",
-			next: func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				return mcp.NewToolResultError("bad"), nil
+			next: func(context.Context, string, mcp.Request) (mcp.Result, error) {
+				var res mcp.CallToolResult
+				res.SetError(errors.New("bad"))
+				return &res, nil
 			},
-			wantAttr: true,
+			wantAttr:    true,
+			wantErrEvts: 1,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mw := ToolHandlerMiddleware()
-			req := mcp.CallToolRequest{}
-			req.Params.Name = "loki_query"
-
 			before := len(sr.Ended())
-			result, err := mw(tt.next)(context.Background(), req)
+			result, err := ToolMiddleware()(tt.next)(context.Background(), "tools/call", toolCall("loki_query"))
 			if tt.wantErr {
 				require.ErrorIs(t, err, errNext)
 				assert.Nil(t, result)
@@ -254,6 +253,36 @@ func TestToolHandlerMiddlewareSpanError(t *testing.T) {
 	}
 }
 
+// TestToolMiddlewareIgnoresOtherMethods pins that only tools/call is
+// instrumented: other methods pass through without a span.
+func TestToolMiddlewareIgnoresOtherMethods(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(prev)
+	})
+
+	called := false
+	_, err := ToolMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		called = true
+		return &mcp.ListToolsResult{}, nil
+	})(context.Background(), "tools/list", &mcp.ListToolsRequest{})
+	require.NoError(t, err)
+	assert.True(t, called)
+	assert.Empty(t, sr.Ended())
+}
+
+func toolCall(name string) *mcp.CallToolRequest {
+	return &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: name}}
+}
+
+func textResult(text string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
 // findMetric locates a metric by name in collected output.
 func findMetric(rm metricdata.ResourceMetrics, name string) *metricdata.Metrics {
 	for i := range rm.ScopeMetrics {
@@ -266,7 +295,7 @@ func findMetric(rm metricdata.ResourceMetrics, name string) *metricdata.Metrics 
 	return nil
 }
 
-func TestToolHandlerMiddlewareAndSecretMetrics(t *testing.T) {
+func TestToolMiddlewareAndSecretMetrics(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	prev := otel.GetMeterProvider()
@@ -281,12 +310,9 @@ func TestToolHandlerMiddlewareAndSecretMetrics(t *testing.T) {
 	// real provider.
 	initInstruments()
 
-	mw := ToolHandlerMiddleware()
-	req := mcp.CallToolRequest{}
-	req.Params.Name = "loki_query"
-	_, err := mw(func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return mcp.NewToolResultText("ok"), nil
-	})(context.Background(), req)
+	_, err := ToolMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		return textResult("ok"), nil
+	})(context.Background(), "tools/call", toolCall("loki_query"))
 	require.NoError(t, err)
 
 	RecordSecretFiltering(context.Background(), 2, 3)

@@ -60,10 +60,15 @@ unknown flag or subcommand.
 | Path | Purpose |
 |---|---|
 | `/stream` | Streamable HTTP — modern MCP clients |
-| `/sse` | SSE event stream — legacy |
-| `/mcp` | SSE message endpoint — legacy |
+| `/sse` | SSE transport (2024-11-05 spec) — legacy. GET opens the stream, POSTs go to the announced `/sse?sessionid=…` |
+| `/mcp` | Alias of `/sse`, kept for existing client configs |
 
 `--disable-sse` removes `/sse` and `/mcp`; they then return 404.
+
+Requests that reach the server on a loopback address with a non-loopback `Host`
+header are rejected with 403 (DNS-rebinding protection). Behind a reverse proxy
+on the same host, forward the original `Host` or bind to a non-loopback
+address.
 
 ## Tools
 

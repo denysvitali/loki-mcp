@@ -85,7 +85,8 @@ const (
 )
 
 // LokiParams is the union of the arguments of all three tools, bound from the
-// MCP call's JSON arguments by (mcp.CallToolRequest).BindArguments.
+// MCP call's JSON arguments by mcp.AddTool, after schema validation and
+// defaulting. The json tags are the wire names and must match tools.go.
 //
 // It is a union, not a per-tool struct, so several fields are meaningless for
 // any given call and are simply ignored:

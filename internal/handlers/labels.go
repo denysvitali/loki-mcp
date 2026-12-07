@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/grafana/loki/v3/pkg/loghttp"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prometheus/prometheus/model/labels"
 )
 
@@ -35,8 +35,8 @@ type labelFormatter func(params *LokiParams, result *loghttp.LabelResponse) (str
 // The detector is irrelevant here. Label names are never secret-scanned, and
 // neither head, tail, filter nor limit applies; whatever Loki returns is
 // returned.
-func (h *Handlers) HandleLabelNames(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return h.runLabelRequest(ctx, request, "labels query execution failed", fetchLabelNames,
+func (h *Handlers) HandleLabelNames(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
+	return h.runLabelRequest(ctx, params, "labels query execution failed", fetchLabelNames,
 		func(params *LokiParams, result *loghttp.LabelResponse) (string, error) {
 			return formatLokiLabelsResults(result, params.Format)
 		})
@@ -51,48 +51,44 @@ func (h *Handlers) HandleLabelNames(ctx context.Context, request mcp.CallToolReq
 // execution failed", and an empty result renders as "No values found for
 // label '<name>'".
 //
-// An empty `label` is not rejected here. The schema marks it required, so
-// enforcement is the MCP layer's; if one reaches this function it is passed to
-// Loki as an empty label name and Loki decides.
-func (h *Handlers) HandleLabelValues(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return h.runLabelRequest(ctx, request, "label values query execution failed", fetchLabelValues,
+// A missing `label` never reaches this function: the schema marks it required
+// and the SDK rejects the call. An explicit empty string does get through and
+// is passed to Loki as an empty label name, and Loki decides.
+func (h *Handlers) HandleLabelValues(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
+	return h.runLabelRequest(ctx, params, "label values query execution failed", fetchLabelValues,
 		func(params *LokiParams, result *loghttp.LabelResponse) (string, error) {
 			return formatLokiLabelValuesResults(params.Label, result, params.Format)
 		})
 }
 
-// runLabelRequest is the shared body of both label tools: bind arguments, resolve
+// runLabelRequest is the shared body of both label tools: resolve
 // the time range, fetch and format. The tools differ only in the Loki call, the
 // formatter, and the wording of the fetch failure.
 func (h *Handlers) runLabelRequest(
 	ctx context.Context,
-	request mcp.CallToolRequest,
+	params LokiParams,
 	fetchErrMsg string,
 	fetch labelFetcher,
 	format labelFormatter,
-) (*mcp.CallToolResult, error) {
-	var params LokiParams
-	if err := request.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
+) (*mcp.CallToolResult, any, error) {
 	params.applyDefaults()
 
 	start, end, err := resolveTimeRange(&params)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	result, err := fetch(ctx, &params, h.cfg.QueryFilter, start, end)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", fetchErrMsg, err)
+		return nil, nil, fmt.Errorf("%s: %w", fetchErrMsg, err)
 	}
 
 	formattedResult, err := format(&params, result)
 	if err != nil {
-		return nil, fmt.Errorf("failed to format results: %w", err)
+		return nil, nil, fmt.Errorf("failed to format results: %w", err)
 	}
 
-	return mcp.NewToolResultText(formattedResult), nil
+	return textResult(formattedResult), nil, nil
 }
 
 // fetchLabelNames uses the HTTP client when a query filter is configured, because

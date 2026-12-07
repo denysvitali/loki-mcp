@@ -35,6 +35,7 @@ dropping an edit.
 - The package keeps an under-descriptive name for one more cycle. The package
   doc should state what belongs here and what does not, so the gap is at least
   documented at the point of confusion.
+- The SDK migration has merged (ADR 0005), so the rename is unblocked.
 - Once the SDK migration has merged, the rename can be a **single commit
   containing nothing but `git mv internal/handlers internal/loki` and the
   mechanical import-path and `package` clause updates**. No logic change may

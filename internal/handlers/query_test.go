@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // queryRangeBody is a canned /loki/api/v1/query_range response with three
@@ -52,10 +53,24 @@ func newFakeQueryLoki(t *testing.T, body string) (*httptest.Server, *url.Values)
 	return srv, captured
 }
 
-func queryRequest(args map[string]any) mcp.CallToolRequest {
-	return mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "loki_query", Arguments: args},
+// toolHandler is the signature every tool handler has, as registered with
+// mcp.AddTool.
+type toolHandler func(context.Context, *mcp.CallToolRequest, LokiParams) (*mcp.CallToolResult, any, error)
+
+// invoke binds args into LokiParams the way mcp.AddTool does — a JSON round
+// trip — and calls fn. Schema validation and defaulting are the SDK's and are
+// covered by the server package's tests, not here.
+func invoke(ctx context.Context, fn toolHandler, args map[string]any) (*mcp.CallToolResult, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return nil, err
 	}
+	var params LokiParams
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+	res, _, err := fn(ctx, &mcp.CallToolRequest{}, params)
+	return res, err
 }
 
 func resultText(t *testing.T, res *mcp.CallToolResult) string {
@@ -67,7 +82,7 @@ func resultText(t *testing.T, res *mcp.CallToolResult) string {
 	if len(res.Content) != 1 {
 		t.Fatalf("expected exactly one content block, got %d", len(res.Content))
 	}
-	text, ok := res.Content[0].(mcp.TextContent)
+	text, ok := res.Content[0].(*mcp.TextContent)
 	if !ok {
 		t.Fatalf("expected TextContent, got %T", res.Content[0])
 	}
@@ -117,7 +132,7 @@ func TestHandleLokiQuery_Formats(t *testing.T) {
 				args["format"] = tt.format
 			}
 
-			res, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+			res, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 			if err != nil {
 				t.Fatalf("HandleQuery returned error: %v", err)
 			}
@@ -130,7 +145,7 @@ func TestHandleLokiQuery_Formats(t *testing.T) {
 	t.Run("json", func(t *testing.T) {
 		args := map[string]any{"query": `{job=~".+"}`, "url": srv.URL, "format": "json"}
 
-		res, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+		res, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 		if err != nil {
 			t.Fatalf("HandleQuery returned error: %v", err)
 		}
@@ -146,7 +161,7 @@ func TestHandleLokiQuery_Formats(t *testing.T) {
 	t.Run("unsupported format", func(t *testing.T) {
 		args := map[string]any{"query": `{job=~".+"}`, "url": srv.URL, "format": "xml"}
 
-		_, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+		_, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -206,7 +221,7 @@ func TestHandleLokiQuery_RequestParams(t *testing.T) {
 				args[k] = v
 			}
 
-			if _, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args)); err != nil {
+			if _, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args); err != nil {
 				t.Fatalf("HandleQuery returned error: %v", err)
 			}
 
@@ -234,7 +249,7 @@ func TestHandleLokiQuery_TimeRange(t *testing.T) {
 			"end":   "2024-01-15T10:00:00Z",
 		}
 
-		if _, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args)); err != nil {
+		if _, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args); err != nil {
 			t.Fatalf("HandleQuery returned error: %v", err)
 		}
 
@@ -271,7 +286,7 @@ func TestHandleLokiQuery_TimeRange(t *testing.T) {
 				args[k] = v
 			}
 
-			_, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+			_, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 			if err == nil {
 				t.Fatal("expected error")
 			}
@@ -337,7 +352,7 @@ func TestHandleLokiQuery_PostProcessing(t *testing.T) {
 				args[k] = v
 			}
 
-			res, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+			res, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 			if err != nil {
 				t.Fatalf("HandleQuery returned error: %v", err)
 			}
@@ -426,7 +441,7 @@ func TestHandleLokiQuery_OrderIsNewestFirst(t *testing.T) {
 			}
 
 			h := New(newTestConfig(t, "", tt.secretFilter))
-			res, err := h.HandleQuery(context.Background(), queryRequest(args))
+			res, err := invoke(context.Background(), h.HandleQuery, args)
 			if err != nil {
 				t.Fatalf("HandleQuery returned error: %v", err)
 			}
@@ -459,7 +474,7 @@ func TestHandleLokiQuery_StreamOrderIsStable(t *testing.T) {
 		"2024-01-15T10:00:02Z {job=\"web\"} gamma error three\n"
 
 	for i := 0; i < 50; i++ {
-		res, err := h.HandleQuery(context.Background(), queryRequest(args))
+		res, err := invoke(context.Background(), h.HandleQuery, args)
 		if err != nil {
 			t.Fatalf("iteration %d: HandleQuery returned error: %v", i, err)
 		}
@@ -475,7 +490,7 @@ func TestHandleLokiQuery_HeadTailRejected(t *testing.T) {
 
 	args := map[string]any{"query": `{job="test"}`, "head": float64(5), "tail": float64(5)}
 
-	_, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+	_, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -490,7 +505,7 @@ func TestHandleLokiQuery_BindError(t *testing.T) {
 
 	args := map[string]any{"query": float64(42)}
 
-	_, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+	_, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -510,7 +525,7 @@ func TestHandleLokiQuery_QueryExecutionError(t *testing.T) {
 
 	args := map[string]any{"query": `{job="api"}`, "url": srv.URL}
 
-	_, err := newTestHandlers(t).HandleQuery(context.Background(), queryRequest(args))
+	_, err := invoke(context.Background(), newTestHandlers(t).HandleQuery, args)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -532,7 +547,7 @@ func TestHandleLokiQuery_QueryFilterMerge(t *testing.T) {
 		srv, captured := newFakeQueryLoki(t, queryRangeBody)
 		args := map[string]any{"query": `{job="api"}`, "url": srv.URL}
 
-		if _, err := h.HandleQuery(context.Background(), queryRequest(args)); err != nil {
+		if _, err := invoke(context.Background(), h.HandleQuery, args); err != nil {
 			t.Fatalf("HandleQuery returned error: %v", err)
 		}
 
@@ -547,7 +562,7 @@ func TestHandleLokiQuery_QueryFilterMerge(t *testing.T) {
 		srv, _ := newFakeQueryLoki(t, queryRangeBody)
 		args := map[string]any{"query": "not a logql query", "url": srv.URL}
 
-		_, err := h.HandleQuery(context.Background(), queryRequest(args))
+		_, err := invoke(context.Background(), h.HandleQuery, args)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -583,7 +598,7 @@ func TestHandleLokiQuery_SecretFiltering(t *testing.T) {
 		srv, _ := newFakeQueryLoki(t, body)
 		args := map[string]any{"query": `{job="api"}`, "url": srv.URL}
 
-		res, err := h.HandleQuery(context.Background(), queryRequest(args))
+		res, err := invoke(context.Background(), h.HandleQuery, args)
 		if err != nil {
 			t.Fatalf("HandleQuery returned error: %v", err)
 		}
@@ -603,7 +618,7 @@ func TestHandleLokiQuery_SecretFiltering(t *testing.T) {
 		srv, _ := newFakeQueryLoki(t, body)
 		args := map[string]any{"query": `{job="api"}`, "url": srv.URL, "format": "json"}
 
-		res, err := h.HandleQuery(context.Background(), queryRequest(args))
+		res, err := invoke(context.Background(), h.HandleQuery, args)
 		if err != nil {
 			t.Fatalf("HandleQuery returned error: %v", err)
 		}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // newFakeLabelLoki serves body for every request and records path + query.
@@ -26,10 +26,6 @@ func newFakeLabelLoki(t *testing.T, body string) (*httptest.Server, *capturedReq
 	}))
 	t.Cleanup(srv.Close)
 	return srv, captured
-}
-
-func toolRequest(name string, args map[string]any) mcp.CallToolRequest {
-	return mcp.CallToolRequest{Params: mcp.CallToolParams{Name: name, Arguments: args}}
 }
 
 // TestHandleLokiLabelNames pins the unfiltered path: the SDK client is used and
@@ -53,7 +49,7 @@ func TestHandleLokiLabelNames(t *testing.T) {
 				args["format"] = tt.format
 			}
 
-			res, err := newTestHandlers(t).HandleLabelNames(context.Background(), toolRequest("loki_label_names", args))
+			res, err := invoke(context.Background(), newTestHandlers(t).HandleLabelNames, args)
 			if err != nil {
 				t.Fatalf("HandleLokiLabelNames returned error: %v", err)
 			}
@@ -73,7 +69,7 @@ func TestHandleLokiLabelNames(t *testing.T) {
 		srv, _ := newFakeLabelLoki(t, labelResponseBody)
 		args := map[string]any{"url": srv.URL, "format": "json"}
 
-		res, err := newTestHandlers(t).HandleLabelNames(context.Background(), toolRequest("loki_label_names", args))
+		res, err := invoke(context.Background(), newTestHandlers(t).HandleLabelNames, args)
 		if err != nil {
 			t.Fatalf("HandleLokiLabelNames returned error: %v", err)
 		}
@@ -86,7 +82,7 @@ func TestHandleLokiLabelNames(t *testing.T) {
 		srv, _ := newFakeLabelLoki(t, labelResponseBody)
 		args := map[string]any{"url": srv.URL, "format": "xml"}
 
-		_, err := newTestHandlers(t).HandleLabelNames(context.Background(), toolRequest("loki_label_names", args))
+		_, err := invoke(context.Background(), newTestHandlers(t).HandleLabelNames, args)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -116,7 +112,7 @@ func TestHandleLokiLabelValues(t *testing.T) {
 				args["format"] = tt.format
 			}
 
-			res, err := newTestHandlers(t).HandleLabelValues(context.Background(), toolRequest("loki_label_values", args))
+			res, err := invoke(context.Background(), newTestHandlers(t).HandleLabelValues, args)
 			if err != nil {
 				t.Fatalf("HandleLokiLabelValues returned error: %v", err)
 			}
@@ -133,7 +129,7 @@ func TestHandleLokiLabelValues(t *testing.T) {
 		srv, _ := newFakeLabelLoki(t, labelResponseBody)
 		args := map[string]any{"url": srv.URL, "label": "app", "format": "xml"}
 
-		_, err := newTestHandlers(t).HandleLabelValues(context.Background(), toolRequest("loki_label_values", args))
+		_, err := invoke(context.Background(), newTestHandlers(t).HandleLabelValues, args)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -149,7 +145,7 @@ func TestHandleLokiLabels_TimeRangeErrors(t *testing.T) {
 	t.Parallel()
 
 	h := newTestHandlers(t)
-	toolHandlers := map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){
+	toolHandlers := map[string]toolHandler{
 		"loki_label_names":  h.HandleLabelNames,
 		"loki_label_values": h.HandleLabelValues,
 	}
@@ -169,7 +165,7 @@ func TestHandleLokiLabels_TimeRangeErrors(t *testing.T) {
 
 				args := map[string]any{"label": "app", tc.field: "nope"}
 
-				_, err := handler(context.Background(), toolRequest(name, args))
+				_, err := invoke(context.Background(), handler, args)
 				if err == nil {
 					t.Fatal("expected error")
 				}
@@ -193,8 +189,7 @@ func TestHandleLokiLabels_RequestErrors(t *testing.T) {
 	t.Run("label names", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newTestHandlers(t).HandleLabelNames(context.Background(),
-			toolRequest("loki_label_names", map[string]any{"url": srv.URL}))
+		_, err := invoke(context.Background(), newTestHandlers(t).HandleLabelNames, map[string]any{"url": srv.URL})
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -206,8 +201,7 @@ func TestHandleLokiLabels_RequestErrors(t *testing.T) {
 	t.Run("label values", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newTestHandlers(t).HandleLabelValues(context.Background(),
-			toolRequest("loki_label_values", map[string]any{"url": srv.URL, "label": "app"}))
+		_, err := invoke(context.Background(), newTestHandlers(t).HandleLabelValues, map[string]any{"url": srv.URL, "label": "app"})
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -221,8 +215,7 @@ func TestHandleLokiLabels_RequestErrors(t *testing.T) {
 func TestHandleLokiLabels_BindErrors(t *testing.T) {
 	t.Parallel()
 
-	_, err := newTestHandlers(t).HandleLabelValues(context.Background(),
-		toolRequest("loki_label_values", map[string]any{"label": float64(1)}))
+	_, err := invoke(context.Background(), newTestHandlers(t).HandleLabelValues, map[string]any{"label": float64(1)})
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -246,16 +239,14 @@ func TestHandleLokiLabels_WithQueryFilter(t *testing.T) {
 		{
 			name: "label names",
 			call: func(srv *httptest.Server) (*mcp.CallToolResult, error) {
-				return h.HandleLabelNames(context.Background(),
-					toolRequest("loki_label_names", map[string]any{"url": srv.URL}))
+				return invoke(context.Background(), h.HandleLabelNames, map[string]any{"url": srv.URL})
 			},
 			wantPath: "/loki/api/v1/labels",
 		},
 		{
 			name: "label values",
 			call: func(srv *httptest.Server) (*mcp.CallToolResult, error) {
-				return h.HandleLabelValues(context.Background(),
-					toolRequest("loki_label_values", map[string]any{"url": srv.URL, "label": "app"}))
+				return invoke(context.Background(), h.HandleLabelValues, map[string]any{"url": srv.URL, "label": "app"})
 			},
 			wantPath: "/loki/api/v1/label/app/values",
 		},

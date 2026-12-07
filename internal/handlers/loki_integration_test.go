@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
@@ -105,16 +105,6 @@ func PushLogs(ctx context.Context, lokiURL string, streams []LokiStream) error {
 	return nil
 }
 
-// NewCallToolRequest creates an mcp.CallToolRequest for testing handlers
-func NewCallToolRequest(name string, args map[string]interface{}) mcp.CallToolRequest {
-	return mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name:      name,
-			Arguments: args,
-		},
-	}
-}
-
 // extractTextContent extracts text content from an mcp.CallToolResult
 func extractTextContent(result *mcp.CallToolResult) string {
 	if result == nil || len(result.Content) == 0 {
@@ -122,7 +112,7 @@ func extractTextContent(result *mcp.CallToolResult) string {
 	}
 
 	for _, content := range result.Content {
-		if textContent, ok := content.(mcp.TextContent); ok {
+		if textContent, ok := content.(*mcp.TextContent); ok {
 			return textContent.Text
 		}
 	}
@@ -193,15 +183,15 @@ func TestIntegration_LokiQuery_BasicQuery(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	// Query the logs back
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -218,15 +208,15 @@ func TestIntegration_LokiQuery_EmptyResults(t *testing.T) {
 	testID := UniqueTestID()
 
 	// Query for non-existent labels
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -271,15 +261,15 @@ func TestIntegration_LokiQuery_MultipleStreams(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	// Query all logs with the test ID
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -321,16 +311,16 @@ func TestIntegration_LokiQuery_WithLimit(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	// Query with limit=3
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"limit":  float64(3),
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -364,15 +354,15 @@ func TestIntegration_LokiQuery_RawFormat(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -407,15 +397,15 @@ func TestIntegration_LokiQuery_JSONFormat(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "json",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -454,15 +444,15 @@ func TestIntegration_LokiQuery_TextFormat(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -502,14 +492,14 @@ func TestIntegration_LokiLabelNames_Basic(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	request := NewCallToolRequest("loki_label_names", map[string]interface{}{
+	args := map[string]any{
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleLabelNames(ctx, request)
+	result, err := invoke(ctx, h.HandleLabelNames, args)
 	require.NoError(t, err, "HandleLabelNames failed")
 
 	text := extractTextContent(result)
@@ -577,14 +567,14 @@ func TestIntegration_LokiLabelNames_AllFormats(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.format, func(t *testing.T) {
-			request := NewCallToolRequest("loki_label_names", map[string]interface{}{
+			args := map[string]any{
 				"url":    lokiContainer.Endpoint,
 				"format": tc.format,
 				"start":  "-5m",
 				"end":    "now",
-			})
+			}
 
-			result, err := h.HandleLabelNames(ctx, request)
+			result, err := invoke(ctx, h.HandleLabelNames, args)
 			require.NoError(t, err, "HandleLabelNames failed")
 
 			text := extractTextContent(result)
@@ -631,15 +621,15 @@ func TestIntegration_LokiLabelValues_Basic(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	request := NewCallToolRequest("loki_label_values", map[string]interface{}{
+	args := map[string]any{
 		"label":  "job",
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleLabelValues(ctx, request)
+	result, err := invoke(ctx, h.HandleLabelValues, args)
 	require.NoError(t, err, "HandleLabelValues failed")
 
 	text := extractTextContent(result)
@@ -708,15 +698,15 @@ func TestIntegration_LokiLabelValues_AllFormats(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.format, func(t *testing.T) {
-			request := NewCallToolRequest("loki_label_values", map[string]interface{}{
+			args := map[string]any{
 				"label":  "job",
 				"url":    lokiContainer.Endpoint,
 				"format": tc.format,
 				"start":  "-5m",
 				"end":    "now",
-			})
+			}
 
-			result, err := h.HandleLabelValues(ctx, request)
+			result, err := invoke(ctx, h.HandleLabelValues, args)
 			require.NoError(t, err, "HandleLabelValues failed")
 
 			text := extractTextContent(result)
@@ -769,15 +759,15 @@ func TestIntegration_QueryFilter_RestrictsQueryResults(t *testing.T) {
 	h := New(cfg)
 
 	// Query for all logs with the test ID - filter should restrict results
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -835,15 +825,15 @@ func TestIntegration_QueryFilter_MergesWithClientQuery(t *testing.T) {
 	h := New(cfg)
 
 	// Client queries for job="api" - should only get prod-api, not staging-api
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  `{job="api"}`,
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)
@@ -893,14 +883,14 @@ func TestIntegration_QueryFilter_LabelNamesRespectFilter(t *testing.T) {
 	require.NoError(t, err, "Failed to build handler config")
 	h := New(cfg)
 
-	request := NewCallToolRequest("loki_label_names", map[string]interface{}{
+	args := map[string]any{
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleLabelNames(ctx, request)
+	result, err := invoke(ctx, h.HandleLabelNames, args)
 	require.NoError(t, err, "HandleLabelNames failed")
 
 	text := extractTextContent(result)
@@ -948,15 +938,15 @@ func TestIntegration_QueryFilter_LabelValuesRespectFilter(t *testing.T) {
 	require.NoError(t, err, "Failed to build handler config")
 	h := New(cfg)
 
-	request := NewCallToolRequest("loki_label_values", map[string]interface{}{
+	args := map[string]any{
 		"label":  "job",
 		"url":    lokiContainer.Endpoint,
 		"format": "raw",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleLabelValues(ctx, request)
+	result, err := invoke(ctx, h.HandleLabelValues, args)
 	require.NoError(t, err, "HandleLabelValues failed")
 
 	text := extractTextContent(result)
@@ -1003,15 +993,15 @@ func TestIntegration_QueryFilter_NoFilterReturnsAll(t *testing.T) {
 	h := newTestHandlers(t)
 
 	// Query for all logs with the test ID - should get both namespaces
-	request := NewCallToolRequest("loki_query", map[string]interface{}{
+	args := map[string]any{
 		"query":  fmt.Sprintf(`{test_id="%s"}`, testID),
 		"url":    lokiContainer.Endpoint,
 		"format": "text",
 		"start":  "-5m",
 		"end":    "now",
-	})
+	}
 
-	result, err := h.HandleQuery(ctx, request)
+	result, err := invoke(ctx, h.HandleQuery, args)
 	require.NoError(t, err, "HandleQuery failed")
 
 	text := extractTextContent(result)

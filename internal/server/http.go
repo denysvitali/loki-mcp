@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
@@ -28,8 +28,9 @@ type HTTPConfig struct {
 	// nothing reports which one back, so it is only useful when the caller
 	// does not need to connect.
 	Port string
-	// DisableSSE drops the legacy /sse and /mcp routes, leaving only /stream.
-	// Requests to the dropped paths then 404. It does not affect /stream.
+	// DisableSSE drops the legacy SSE routes (/sse and its /mcp alias),
+	// leaving only /stream. Requests to the dropped paths then 404. It does
+	// not affect /stream.
 	DisableSSE bool
 }
 
@@ -70,24 +71,29 @@ func RunHTTP(version string, cfg HTTPConfig, handlerCfg handlers.Config) error {
 	return serve(ctx, httpServer, cfg)
 }
 
-// newMux wires the HTTP endpoints for s: the legacy SSE endpoints unless
-// cfg.DisableSSE, plus the Streamable HTTP endpoint.
-func newMux(s *server.MCPServer, cfg HTTPConfig) http.Handler {
+// newMux wires the HTTP endpoints for s: Streamable HTTP on /stream and,
+// unless cfg.DisableSSE, the legacy 2024-11-05 SSE transport.
+//
+// The SDK's SSE handler serves both halves of that transport on one path: a
+// GET opens the event stream and announces "<path>?sessionid=..." as the
+// message endpoint, and POSTs to that URL deliver client messages. /mcp is
+// mounted on the same handler instance, so it shares the session table and
+// keeps working for clients that were configured with it.
+//
+// Both handlers reject requests that arrive on a loopback address with a
+// non-loopback Host header (DNS-rebinding protection, on by default in the
+// SDK).
+func newMux(s *mcp.Server, cfg HTTPConfig) http.Handler {
+	getServer := func(*http.Request) *mcp.Server { return s }
 	mux := http.NewServeMux()
 
-	// Register legacy SSE endpoints unless disabled
 	if !cfg.DisableSSE {
-		sseServer := server.NewSSEServer(s,
-			server.WithSSEEndpoint("/sse"),
-			server.WithMessageEndpoint("/mcp"),
-		)
-		mux.Handle("/sse", sseServer)
-		mux.Handle("/mcp", sseServer)
+		sse := mcp.NewSSEHandler(getServer, nil)
+		mux.Handle("/sse", sse)
+		mux.Handle("/mcp", sse)
 	}
 
-	// Register Streamable HTTP endpoint
-	streamableServer := server.NewStreamableHTTPServer(s)
-	mux.Handle("/stream", streamableServer)
+	mux.Handle("/stream", mcp.NewStreamableHTTPHandler(getServer, nil))
 
 	return mux
 }
@@ -114,7 +120,6 @@ func serve(ctx context.Context, srv *http.Server, cfg HTTPConfig) error {
 		logging.Infof("Starting MCP HTTP server on http://%s", srv.Addr)
 		if !cfg.DisableSSE {
 			logging.Infof("SSE Endpoint (legacy): http://%s/sse", srv.Addr)
-			logging.Infof("SSE Message Endpoint: http://%s/mcp", srv.Addr)
 		}
 		logging.Infof("Streamable HTTP Endpoint: http://%s/stream", srv.Addr)
 

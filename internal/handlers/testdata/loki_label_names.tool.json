@@ -1,50 +1,49 @@
 {
   "annotations": {
-    "readOnlyHint": true,
     "destructiveHint": false,
     "idempotentHint": true,
-    "openWorldHint": true
+    "openWorldHint": true,
+    "readOnlyHint": true
   },
   "description": "List label names known to Grafana Loki within the given time range.",
   "inputSchema": {
+    "type": "object",
     "properties": {
       "end": {
-        "description": "End of the query window. Same formats as start. Default: now.",
-        "type": "string"
+        "type": "string",
+        "description": "End of the query window. Same formats as start. Default: now."
       },
       "format": {
-        "default": "raw",
+        "type": "string",
         "description": "Output format: \"raw\" (one label per line, default), \"json\", or \"text\" (numbered list).",
-        "type": "string"
+        "default": "raw"
       },
       "org": {
-        "description": "Organization/tenant ID for the query, sent as X-Scope-OrgID (env: LOKI_ORG_ID)",
-        "type": "string"
+        "type": "string",
+        "description": "Organization/tenant ID for the query, sent as X-Scope-OrgID (env: LOKI_ORG_ID)"
       },
       "password": {
-        "description": "Password for basic authentication (env: LOKI_PASSWORD)",
-        "type": "string"
+        "type": "string",
+        "description": "Password for basic authentication (env: LOKI_PASSWORD)"
       },
       "start": {
-        "description": "Start of the query window. Accepts \"now\", lookback durations like \"10m\" or \"-10m\" (both mean 10 minutes ago), RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago.",
-        "type": "string"
+        "type": "string",
+        "description": "Start of the query window. Accepts \"now\", lookback durations like \"10m\" or \"-10m\" (both mean 10 minutes ago), RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago."
       },
       "token": {
-        "description": "Bearer token for authentication (env: LOKI_TOKEN)",
-        "type": "string"
+        "type": "string",
+        "description": "Bearer token for authentication (env: LOKI_TOKEN)"
       },
       "url": {
-        "default": "http://loki.example:3100",
+        "type": "string",
         "description": "Loki server URL (env: LOKI_URL)",
-        "type": "string"
+        "default": "http://loki.example:3100"
       },
       "username": {
-        "description": "Username for basic authentication (env: LOKI_USERNAME)",
-        "type": "string"
+        "type": "string",
+        "description": "Username for basic authentication (env: LOKI_USERNAME)"
       }
-    },
-    "required": [],
-    "type": "object"
+    }
   },
   "name": "loki_label_names"
 }

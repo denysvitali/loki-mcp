@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
@@ -12,15 +15,14 @@ import (
 )
 
 // RunStdio serves the MCP tools over stdin and stdout and blocks until the
-// client closes stdin, a shutdown signal arrives, or the transport fails. It
-// returns nil on a clean end of input and the transport's error otherwise, and
-// flushes telemetry on every path.
+// client closes stdin, SIGINT or SIGTERM arrives, or the transport fails. It
+// returns nil on a clean end of input or a signalled shutdown and the
+// transport's error otherwise, and flushes telemetry on every path.
 //
-// Signal handling is mcp-go's, not this package's: server.ServeStdio installs
-// its own SIGINT/SIGTERM handler, cancels the read context and returns, which
-// is what lets the deferred telemetry flush run. RunStdio therefore starts no
-// goroutine itself, and there is no other way to stop it — it takes no context
-// and exposes no handle.
+// The signal handler is installed here, around (*mcp.Server).Run: the signal
+// cancels Run's context, Run closes the connection and returns, and the
+// deferred telemetry flush runs. There is no other way to stop it — it takes
+// no context and exposes no handle.
 //
 // stdout belongs to the JSON-RPC stream for the lifetime of this call. Nothing
 // may write there: internal/logging keeps every record on stderr and
@@ -30,12 +32,13 @@ func RunStdio(version string, cfg handlers.Config) error {
 	logging.Info("Starting MCP server in stdio mode")
 	defer shutdownTelemetry()
 
-	s := New(version, cfg)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	if err := server.ServeStdio(s); err != nil {
+	err := New(version, cfg).Run(ctx, &mcp.StdioTransport{})
+	if err != nil && ctx.Err() == nil {
 		return err
 	}
-
 	return nil
 }
 

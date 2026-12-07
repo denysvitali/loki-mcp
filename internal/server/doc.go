@@ -3,7 +3,7 @@
 //
 // # What belongs here
 //
-//   - server.go — New, which constructs the mcp-go server, installs the
+//   - server.go — New, which constructs the go-sdk mcp.Server, installs the
 //     telemetry middleware and registers the three Loki tools.
 //   - stdio.go — RunStdio, plus the shared telemetry flush.
 //   - http.go — HTTPConfig, RunHTTP, and its two helpers: newMux (routing)
@@ -26,12 +26,13 @@
 // returned before its error is observed on a buffered channel. main_test.go
 // enforces this with goleak.VerifyTestMain over the whole package.
 //
-// RunHTTP additionally holds the goroutine signal.NotifyContext starts; the
-// deferred stop() releases it. RunStdio starts no goroutine of its own.
+// RunHTTP and RunStdio each hold the goroutine signal.NotifyContext starts;
+// the deferred stop() releases it. The SDK runs its own per-session
+// goroutines and tears them down when the session closes.
 //
-// New holds no state, so the *server.MCPServer it returns may be served by one
-// transport at a time from any goroutine; the handlers it registers are safe
-// for concurrent calls (see internal/handlers).
+// The *mcp.Server New returns serves many sessions concurrently (every HTTP
+// client gets one); the handlers it registers are safe for concurrent calls
+// (see internal/handlers).
 //
 // # Shutdown is a bounded graceful drain
 //

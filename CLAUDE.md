@@ -72,8 +72,8 @@ A longer overview — request path, dependency direction, concurrency model — 
 Everything else is a cobra subcommand in `cmd/`:
 
 - `loki-mcp stdio` - serve MCP over stdin/stdout (Claude Desktop and similar)
-- `loki-mcp http` - serve `/stream` (streamable HTTP) plus `/sse` and `/mcp`
-  (legacy SSE, disabled by `--disable-sse`)
+- `loki-mcp http` - serve `/stream` (streamable HTTP) plus `/sse` and its
+  `/mcp` alias (legacy SSE, disabled by `--disable-sse`)
 - `loki-mcp version` - print the version and exit
 
 **The bare binary serves stdio**: `rootCmd.RunE` is `runStdio`, the same
@@ -91,6 +91,20 @@ body instead, and a failed ping aborts them.
 `rootCmd` sets `SilenceUsage: true` so a runtime failure prints only
 `Error: …`. A `SetFlagErrorFunc` hook clears it again when flag parsing fails,
 so an unknown flag still gets the usage block.
+
+### MCP SDK
+
+The official `github.com/modelcontextprotocol/go-sdk` (ADR 0005). Tools are
+registered with the typed `mcp.AddTool`, so the SDK validates arguments against
+the hand-written `*jsonschema.Schema` in `tools.go`, applies its defaults and
+binds into `LokiParams`. Handlers return plain Go errors; the SDK turns them
+into `IsError` results the model can read. Don't switch to `Server.AddTool`:
+there a Go error becomes a JSON-RPC error the model never sees.
+
+`testdata/*.tool.json` pins the wire schema. The HTTP handlers keep the SDK's
+default DNS-rebinding protection. On stdio, stdin EOF cancels in-flight calls
+(the spec's shutdown signal), so `echo … | loki-mcp stdio` gets no replies;
+real clients keep stdin open.
 
 ### Packages
 

@@ -19,13 +19,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	mcpserver "github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/contrib/bridges/otellogrus"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/stdout/stdoutlog"
 	"go.opentelemetry.io/otel/exporters/stdout/stdoutmetric"
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
@@ -90,7 +90,7 @@ type instruments struct {
 // it, installs OpenTelemetry providers as the global tracer, meter and logger
 // providers, registering their Shutdown functions for a later Shutdown call.
 //
-// It is not required. StartSpan, ToolHandlerMiddleware and RecordSecretFiltering
+// It is not required. StartSpan, ToolMiddleware and RecordSecretFiltering
 // all work without it — they fall back to OpenTelemetry's global no-op
 // providers — so nothing in this package needs a "did you call Initialize"
 // guard.
@@ -318,61 +318,74 @@ func StartSpan(ctx context.Context, name string, attrs ...attribute.KeyValue) (c
 	return otel.Tracer(instrumentationName).Start(ctx, name, trace.WithAttributes(attrs...))
 }
 
-// ToolHandlerMiddleware returns middleware that wraps every MCP tool call in a
-// span named "mcp.tool.<tool>" and records two metrics against it:
+// ToolMiddleware returns receiving middleware that wraps every MCP tools/call
+// in a span named "mcp.tool.<tool>" and records two metrics against it:
 // loki_mcp_tool_requests_total and loki_mcp_tool_duration_seconds, both
-// labelled with the tool name and an error boolean.
+// labelled with the tool name and an error boolean. Every other method passes
+// through untouched.
 //
 // It is transparent. The wrapped handler's result and error are returned
 // unchanged, the middleware neither retries nor swallows anything, and the
 // handler receives the span-carrying context so anything it starts nests
 // correctly.
 //
-// A call counts as an error if the handler returned a non-nil error *or* a
-// result with IsError set; only the Go error is also recorded on the span with
-// RecordError. The span is ended before the metrics are recorded, so the
-// duration excludes the metric write itself.
+// A call counts as an error if the handler returned a protocol error *or* a
+// result with IsError set. mcp.AddTool turns a tool's Go error into an IsError
+// result, so that is the usual failure shape here; either way the error is
+// recorded on the span. The span is ended before the metrics are recorded, so
+// the duration excludes the metric write itself.
 //
 // Safe before Initialize: with no instruments stored yet the metric writes are
 // skipped and only the (no-op) span is produced. Safe for concurrent calls.
-// The body is straight-line; the cognitive-complexity score comes entirely
-// from the two closures the mcpserver.ToolHandlerMiddleware signature
-// requires, which add a nesting penalty to every statement inside them.
-// Splitting them out would move code without removing a single branch.
-//
-//nolint:gocognit // nesting penalty from the required two-closure signature, see above
-func ToolHandlerMiddleware() mcpserver.ToolHandlerMiddleware {
-	return func(next mcpserver.ToolHandlerFunc) mcpserver.ToolHandlerFunc {
-		return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			toolName := request.Params.Name
-			attrs := []attribute.KeyValue{attribute.String("mcp.tool.name", toolName)}
-			ctx, span := StartSpan(ctx, "mcp.tool."+toolName, attrs...)
-			start := time.Now()
-
-			result, err := next(ctx, request)
-			isError := err != nil || (result != nil && result.IsError)
-			if err != nil {
-				span.RecordError(err)
+func ToolMiddleware() mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			call, ok := req.(*mcp.CallToolRequest)
+			if !ok || call.Params == nil {
+				return next(ctx, method, req)
 			}
-			span.SetAttributes(attribute.Bool("error", isError))
-			span.End()
-
-			metricAttrs := metric.WithAttributes(
-				attribute.String("mcp.tool.name", toolName),
-				attribute.Bool("error", isError),
-			)
-			if inst := currentInstruments.Load(); inst != nil {
-				if inst.toolRequests != nil {
-					inst.toolRequests.Add(ctx, 1, metricAttrs)
-				}
-				if inst.toolDuration != nil {
-					inst.toolDuration.Record(ctx, time.Since(start).Seconds(), metricAttrs)
-				}
-			}
-
-			return result, err
+			return instrumentToolCall(ctx, call.Params.Name, func(ctx context.Context) (mcp.Result, error) {
+				return next(ctx, method, req)
+			})
 		}
 	}
+}
+
+func instrumentToolCall(ctx context.Context, toolName string, call func(context.Context) (mcp.Result, error)) (mcp.Result, error) {
+	ctx, span := StartSpan(ctx, "mcp.tool."+toolName, attribute.String("mcp.tool.name", toolName))
+	start := time.Now()
+
+	result, err := call(ctx)
+
+	toolErr := err
+	if r, ok := result.(*mcp.CallToolResult); ok && r != nil && r.IsError && toolErr == nil {
+		toolErr = r.GetError()
+		if toolErr == nil {
+			toolErr = errors.New("tool returned an error result")
+		}
+	}
+	isError := toolErr != nil
+	if isError {
+		span.RecordError(toolErr)
+		span.SetStatus(codes.Error, toolErr.Error())
+	}
+	span.SetAttributes(attribute.Bool("error", isError))
+	span.End()
+
+	if inst := currentInstruments.Load(); inst != nil {
+		metricAttrs := metric.WithAttributes(
+			attribute.String("mcp.tool.name", toolName),
+			attribute.Bool("error", isError),
+		)
+		if inst.toolRequests != nil {
+			inst.toolRequests.Add(ctx, 1, metricAttrs)
+		}
+		if inst.toolDuration != nil {
+			inst.toolDuration.Record(ctx, time.Since(start).Seconds(), metricAttrs)
+		}
+	}
+
+	return result, err
 }
 
 // RecordSecretFiltering adds findings to loki_mcp_secret_findings_total and

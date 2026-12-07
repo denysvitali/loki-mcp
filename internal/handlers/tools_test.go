@@ -5,7 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 )
 
@@ -23,7 +24,7 @@ func TestToolSchemas(t *testing.T) {
 
 	tests := []struct {
 		golden string
-		tool   mcp.Tool
+		tool   *mcp.Tool
 	}{
 		{golden: "testdata/loki_query.tool.json", tool: h.QueryTool()},
 		{golden: "testdata/loki_label_names.tool.json", tool: h.LabelNamesTool()},
@@ -59,13 +60,17 @@ func TestToolSchemas_URLDefaultComesFromViper(t *testing.T) {
 
 	h := newTestHandlers(t)
 
-	for _, tool := range []mcp.Tool{h.QueryTool(), h.LabelNamesTool(), h.LabelValuesTool()} {
-		prop, ok := tool.InputSchema.Properties["url"].(map[string]any)
+	for _, tool := range []*mcp.Tool{h.QueryTool(), h.LabelNamesTool(), h.LabelValuesTool()} {
+		schema, ok := tool.InputSchema.(*jsonschema.Schema)
 		if !ok {
-			t.Fatalf("%s: url property missing or of unexpected type", tool.Name)
+			t.Fatalf("%s: input schema is %T, want *jsonschema.Schema", tool.Name, tool.InputSchema)
 		}
-		if got := prop["default"]; got != "http://elsewhere:9999" {
-			t.Errorf("%s: url default = %v, want http://elsewhere:9999", tool.Name, got)
+		prop, ok := schema.Properties["url"]
+		if !ok {
+			t.Fatalf("%s: url property missing", tool.Name)
+		}
+		if got := string(prop.Default); got != `"http://elsewhere:9999"` {
+			t.Errorf("%s: url default = %s, want \"http://elsewhere:9999\"", tool.Name, got)
 		}
 	}
 }

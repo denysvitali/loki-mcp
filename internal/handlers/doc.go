@@ -22,7 +22,7 @@
 //
 // # What does not belong here
 //
-// Transports and process wiring. Building the mcp-go server and serving it
+// Transports and process wiring. Building the MCP server and serving it
 // over stdio or HTTP is internal/server; cobra commands and flag/environment
 // binding are cmd.
 //

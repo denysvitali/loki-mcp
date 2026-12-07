@@ -1,8 +1,11 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"sort"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/server"
@@ -36,9 +39,26 @@ func Example() {
 	// 3. The MCP server. The version string is what clients see.
 	s := server.New("1.2.3", cfg)
 
-	names := make([]string, 0, 3)
-	for name := range s.ListTools() {
-		names = append(names, name)
+	// 4. A client session over an in-memory transport, the same way a real
+	//    client sees the server.
+	ctx := context.Background()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	if _, err := s.Connect(ctx, serverT, nil); err != nil {
+		panic(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "example"}, nil).Connect(ctx, clientT, nil)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = cs.Close() }()
+
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		panic(err)
+	}
+	names := make([]string, 0, len(tools.Tools))
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
 	fmt.Println("registered:", names)

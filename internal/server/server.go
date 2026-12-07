@@ -1,7 +1,7 @@
 package server
 
 import (
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/telemetry"
@@ -20,14 +20,13 @@ import (
 // neither Loki nor any collector, so it is safe to call in a test. The
 // returned server is not yet serving — pass it to a transport, or use RunStdio
 // or RunHTTP, which call New themselves.
-func New(version string, cfg handlers.Config) *server.MCPServer {
-	s := server.NewMCPServer(
-		"Loki MCP Server",
-		version,
-		server.WithResourceCapabilities(true, true),
-		server.WithLogging(),
-		server.WithToolHandlerMiddleware(telemetry.ToolHandlerMiddleware()),
-	)
+//
+// Tools are registered with the typed mcp.AddTool, so the SDK validates every
+// call against the tool's schema, applies its defaults, and turns a handler's
+// Go error into an IsError result the model can read.
+func New(version string, cfg handlers.Config) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "Loki MCP Server", Version: version}, nil)
+	s.AddReceivingMiddleware(telemetry.ToolMiddleware())
 
 	h := handlers.New(cfg)
 
@@ -36,9 +35,9 @@ func New(version string, cfg handlers.Config) *server.MCPServer {
 		queryTool.Description += " The configured query filter is enforced on every call."
 	}
 
-	s.AddTool(queryTool, h.HandleQuery)
-	s.AddTool(h.LabelNamesTool(), h.HandleLabelNames)
-	s.AddTool(h.LabelValuesTool(), h.HandleLabelValues)
+	mcp.AddTool(s, queryTool, h.HandleQuery)
+	mcp.AddTool(s, h.LabelNamesTool(), h.HandleLabelNames)
+	mcp.AddTool(s, h.LabelValuesTool(), h.HandleLabelValues)
 
 	return s
 }

@@ -1,81 +1,81 @@
 {
   "annotations": {
-    "readOnlyHint": true,
     "destructiveHint": false,
     "idempotentHint": true,
-    "openWorldHint": true
+    "openWorldHint": true,
+    "readOnlyHint": true
   },
   "description": "Run a LogQL query against Grafana Loki and return matching log entries. Results are post-processed (keyword filter, secret filtering, head/tail) and rendered in the requested format.",
   "inputSchema": {
+    "type": "object",
     "properties": {
       "direction": {
-        "default": "backward",
+        "type": "string",
         "description": "Query direction sent to Loki: \"backward\" (newest first, default) or \"forward\" (oldest first).",
-        "type": "string"
+        "default": "backward"
       },
       "end": {
-        "description": "End of the query window. Same formats as start. Default: now.",
-        "type": "string"
+        "type": "string",
+        "description": "End of the query window. Same formats as start. Default: now."
       },
       "filter": {
-        "description": "Optional local substring filter applied to each log line before head/tail limiting.",
-        "type": "string"
+        "type": "string",
+        "description": "Optional local substring filter applied to each log line before head/tail limiting."
       },
       "filter_case_sensitive": {
-        "description": "When true, the local substring filter is case-sensitive (default: false).",
-        "type": "boolean"
+        "type": "boolean",
+        "description": "When true, the local substring filter is case-sensitive (default: false)."
       },
       "format": {
-        "default": "raw",
+        "type": "string",
         "description": "Output format: \"raw\" (one line per entry, default), \"json\" (Loki API-shaped streams response), or \"text\" (human-readable grouped listing).",
-        "type": "string"
+        "default": "raw"
       },
       "head": {
-        "description": "After filtering, keep only the N oldest matching entries (by timestamp) and render them newest-first. Cannot be used with tail.",
-        "type": "number"
+        "type": "number",
+        "description": "After filtering, keep only the N oldest matching entries (by timestamp) and render them newest-first. Cannot be used with tail."
       },
       "limit": {
-        "description": "Maximum number of log entries requested from Loki before local post-processing (default: 100). Use head/tail to limit after filtering.",
-        "type": "number"
+        "type": "number",
+        "description": "Maximum number of log entries requested from Loki before local post-processing (default: 100). Use head/tail to limit after filtering."
       },
       "org": {
-        "description": "Organization/tenant ID for the query, sent as X-Scope-OrgID (env: LOKI_ORG_ID)",
-        "type": "string"
+        "type": "string",
+        "description": "Organization/tenant ID for the query, sent as X-Scope-OrgID (env: LOKI_ORG_ID)"
       },
       "password": {
-        "description": "Password for basic authentication (env: LOKI_PASSWORD)",
-        "type": "string"
+        "type": "string",
+        "description": "Password for basic authentication (env: LOKI_PASSWORD)"
       },
       "query": {
-        "description": "LogQL log query string (for example: {app=\"api\"} |= \"error\")",
-        "type": "string"
+        "type": "string",
+        "description": "LogQL log query string (for example: {app=\"api\"} |= \"error\")"
       },
       "start": {
-        "description": "Start of the query window. Accepts \"now\", lookback durations like \"10m\" or \"-10m\" (both mean 10 minutes ago), RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago.",
-        "type": "string"
+        "type": "string",
+        "description": "Start of the query window. Accepts \"now\", lookback durations like \"10m\" or \"-10m\" (both mean 10 minutes ago), RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago."
       },
       "tail": {
-        "description": "After filtering, keep only the N newest matching entries and render them newest-first. Cannot be used with head.",
-        "type": "number"
+        "type": "number",
+        "description": "After filtering, keep only the N newest matching entries and render them newest-first. Cannot be used with head."
       },
       "token": {
-        "description": "Bearer token for authentication (env: LOKI_TOKEN)",
-        "type": "string"
+        "type": "string",
+        "description": "Bearer token for authentication (env: LOKI_TOKEN)"
       },
       "url": {
-        "default": "http://loki.example:3100",
+        "type": "string",
         "description": "Loki server URL (env: LOKI_URL)",
-        "type": "string"
+        "default": "http://loki.example:3100"
       },
       "username": {
-        "description": "Username for basic authentication (env: LOKI_USERNAME)",
-        "type": "string"
+        "type": "string",
+        "description": "Username for basic authentication (env: LOKI_USERNAME)"
       }
     },
     "required": [
       "query"
-    ],
-    "type": "object"
+    ]
   },
   "name": "loki_query"
 }

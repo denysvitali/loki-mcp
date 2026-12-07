@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,26 +12,47 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 )
 
-func TestNewRegistersExactlyThreeTools(t *testing.T) {
-	s := New("test-version", handlers.Config{})
+// connect opens an in-memory client session against s, so tests exercise the
+// same path a real client does: schema validation, defaults, middleware.
+func connect(t *testing.T, s *mcp.Server) *mcp.ClientSession {
+	t.Helper()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	ss, err := s.Connect(t.Context(), serverT, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ss.Close() })
 
-	tools := s.ListTools()
-	require.Len(t, tools, 3)
-	assert.Contains(t, tools, "loki_query")
-	assert.Contains(t, tools, "loki_label_names")
-	assert.Contains(t, tools, "loki_label_values")
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil)
+	cs, err := client.Connect(t.Context(), clientT, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+func TestNewRegistersExactlyThreeTools(t *testing.T) {
+	cs := connect(t, New("test-version", handlers.Config{}))
+
+	res, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(res.Tools))
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+		require.NotNil(t, tool.Annotations, tool.Name)
+		assert.True(t, tool.Annotations.ReadOnlyHint, tool.Name)
+	}
+	assert.ElementsMatch(t, []string{"loki_query", "loki_label_names", "loki_label_values"}, names)
 }
 
 // TestNew_QueryToolExposureAndFilter pins the client-facing availability of
-// loki_query: the registered tool must be callable directly and must enforce
-// the configured stream selector before the request reaches Loki.
+// loki_query: the registered tool must be callable by a client and must
+// enforce the configured stream selector before the request reaches Loki.
 func TestNew_QueryToolExposureAndFilter(t *testing.T) {
 	t.Parallel()
 
@@ -50,19 +70,22 @@ func TestNew_QueryToolExposureAndFilter(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	s := New("test-version", cfg)
-	queryTool := s.GetTool("loki_query")
-	require.NotNil(t, queryTool)
-	assert.Contains(t, queryTool.Tool.Description, "configured query filter is enforced")
+	cs := connect(t, New("test-version", cfg))
 
-	request := mcp.CallToolRequest{}
-	request.Params.Name = "loki_query"
-	request.Params.Arguments = map[string]any{
-		"query": `{job="api"}`,
-		"url":   srv.URL,
+	tools, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	var desc string
+	for _, tool := range tools.Tools {
+		if tool.Name == "loki_query" {
+			desc = tool.Description
+		}
 	}
+	assert.Contains(t, desc, "configured query filter is enforced")
 
-	result, err := queryTool.Handler(t.Context(), request)
+	result, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "loki_query",
+		Arguments: map[string]any{"query": `{job="api"}`, "url": srv.URL},
+	})
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.False(t, result.IsError)
@@ -72,6 +95,34 @@ func TestNew_QueryToolExposureAndFilter(t *testing.T) {
 		assert.Equal(t, `{namespace="prod", job="api"}`, got)
 	default:
 		t.Fatal("registered query tool did not call Loki")
+	}
+}
+
+// TestToolErrorsReachTheModel pins the error contract: a handler failure and
+// a schema violation both come back as an IsError result carrying the
+// message, not as a JSON-RPC error the model never sees.
+func TestToolErrorsReachTheModel(t *testing.T) {
+	cs := connect(t, New("test-version", handlers.Config{}))
+
+	tests := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"handler error", map[string]any{"query": `{a="b"}`, "head": 1, "tail": 1}, "mutually exclusive"},
+		{"missing required argument", map[string]any{}, "query"},
+		{"wrong argument type", map[string]any{"query": `{a="b"}`, "limit": "ten"}, "limit"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "loki_query", Arguments: tt.args})
+			require.NoError(t, err)
+			require.True(t, res.IsError)
+			require.Len(t, res.Content, 1)
+			text, ok := res.Content[0].(*mcp.TextContent)
+			require.True(t, ok)
+			assert.Contains(t, text.Text, tt.want)
+		})
 	}
 }
 
@@ -219,9 +270,22 @@ func startRunHTTP(t *testing.T, disableSSE bool) (addr string, errCh chan error)
 	panic("unreachable")
 }
 
-// TestRunHTTP pins the observable behaviour of the current RunHTTP: endpoint
-// wiring (with and without SSE), HTTP-level MCP error responses, and graceful
-// shutdown on SIGINT.
+// assertListsTools connects a client over transport, lists the tools and
+// closes the session again.
+func assertListsTools(t *testing.T, transport mcp.Transport) {
+	t.Helper()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test-client"}, nil).Connect(t.Context(), transport, nil)
+	require.NoError(t, err)
+	defer func() { _ = cs.Close() }()
+
+	res, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Len(t, res.Tools, 3)
+}
+
+// TestRunHTTP pins the observable behaviour of RunHTTP: endpoint wiring (with
+// and without SSE), a working client session on every served transport,
+// HTTP-level error responses, and graceful shutdown on SIGINT.
 func TestRunHTTP(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -235,33 +299,34 @@ func TestRunHTTP(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			addr, errCh := startRunHTTP(t, tt.disableSSE)
 
-			// Bogus POST to /stream must produce an HTTP-level MCP error
+			// Bogus POST to /stream must produce an HTTP-level error
 			// response, not a panic or a hang.
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
 				"http://"+addr+"/stream", strings.NewReader("{not json"))
 			require.NoError(t, err)
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
 			resp, err := http.DefaultClient.Do(req)
-			require.NoError(t, err)
-			body, err := io.ReadAll(resp.Body)
 			require.NoError(t, err)
 			_ = resp.Body.Close()
 			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-			assert.Contains(t, string(body), "error")
 
-			// /sse is served by default and gone with DisableSSE.
-			sseReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-				"http://"+addr+"/sse", nil)
-			require.NoError(t, err)
-			sseResp, err := http.DefaultClient.Do(sseReq)
-			require.NoError(t, err)
-			if tt.disableSSE {
-				_ = sseResp.Body.Close()
-				assert.Equal(t, http.StatusNotFound, sseResp.StatusCode)
-			} else {
-				assert.Equal(t, http.StatusOK, sseResp.StatusCode)
-				assert.Contains(t, sseResp.Header.Get("Content-Type"), "text/event-stream")
-				_ = sseResp.Body.Close()
+			// A real client lists the tools over Streamable HTTP.
+			assertListsTools(t, &mcp.StreamableClientTransport{Endpoint: "http://" + addr + "/stream"})
+
+			// Legacy SSE is served by default — on /sse and on its /mcp
+			// alias — and gone with DisableSSE.
+			for _, path := range []string{"/sse", "/mcp"} {
+				if tt.disableSSE {
+					sseReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, nil)
+					require.NoError(t, err)
+					sseResp, err := http.DefaultClient.Do(sseReq)
+					require.NoError(t, err)
+					_ = sseResp.Body.Close()
+					assert.Equal(t, http.StatusNotFound, sseResp.StatusCode, path)
+				} else {
+					assertListsTools(t, &mcp.SSEClientTransport{Endpoint: "http://" + addr + path})
+				}
 			}
 
 			// SIGINT triggers graceful shutdown and RunHTTP returns nil.

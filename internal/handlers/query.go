@@ -8,19 +8,19 @@ import (
 
 	"github.com/grafana/loki/v3/pkg/loghttp"
 	"github.com/grafana/loki/v3/pkg/logproto"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kaiko-ai/loki-mcp/internal/telemetry"
 )
 
-// HandleQuery serves a loki_query tool call: it binds the request arguments
-// into LokiParams, ANDs the configured query filter into the client's LogQL,
+// HandleQuery serves a loki_query tool call: it takes the arguments the SDK
+// has already validated against QueryTool's schema and bound into LokiParams, ANDs the configured query filter into the client's LogQL,
 // runs a range query, post-processes the entries and renders them in the
 // requested format.
 //
-// Every failure is returned as a Go error with a nil result, never as an
-// mcp.CallToolResult with IsError set; mcp-go converts it. The failures are:
-// unbindable arguments, head and tail both positive (they are mutually
+// Every failure is returned as a Go error with a nil result; mcp.AddTool turns
+// it into a CallToolResult with IsError set, so the model sees the message.
+// The failures are: head and tail both positive (they are mutually
 // exclusive), an unmergeable or empty query when a filter is configured, an
 // unparseable start or end, the Loki call itself, and an unsupported format.
 //
@@ -47,29 +47,25 @@ import (
 //
 // ctx bounds the Loki request and is polled by the secret scan; a cancelled
 // scan yields the lines checked so far rather than an error.
-func (h *Handlers) HandleQuery(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	var params LokiParams
-	if err := request.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
+func (h *Handlers) HandleQuery(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
 	params.applyDefaults()
 
 	if params.Head > 0 && params.Tail > 0 {
-		return nil, fmt.Errorf("head and tail parameters are mutually exclusive")
+		return nil, nil, fmt.Errorf("head and tail parameters are mutually exclusive")
 	}
 
 	if err := h.applyQueryFilter(&params); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	start, end, err := resolveTimeRange(&params)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	result, err := runQueryRange(ctx, &params, start, end)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Secret filtering runs before formatting so raw, text and JSON output all
@@ -78,10 +74,10 @@ func (h *Handlers) HandleQuery(ctx context.Context, request mcp.CallToolRequest)
 
 	formattedResult, err := formatLokiResults(result, params.Format)
 	if err != nil {
-		return nil, fmt.Errorf("failed to format results: %w", err)
+		return nil, nil, fmt.Errorf("failed to format results: %w", err)
 	}
 
-	return mcp.NewToolResultText(formattedResult), nil
+	return textResult(formattedResult), nil, nil
 }
 
 // applyQueryFilter ANDs the configured stream selector into the client query.
@@ -178,4 +174,10 @@ func (h *Handlers) postProcessStreams(ctx context.Context, streams loghttp.Strea
 	}
 
 	return entriesToStreams(entries), summary
+}
+
+// textResult wraps a rendered response in the single text block every tool
+// returns.
+func textResult(text string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
