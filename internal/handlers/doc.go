@@ -53,8 +53,7 @@
 // # The package name
 //
 // "handlers" names a layer, not a domain, and only two of these files hold
-// anything that is literally a handler. docs/adr/0003-deferred-package-rename.md
-// records the decision to rename this package to internal/loki as a pure
-// `git mv` once a parallel MCP SDK migration has landed, and why that is
-// deferred rather than done here.
+// anything that is literally a handler. Renaming it to internal/loki is
+// planned as its own commit: nothing but the `git mv` and the mechanical
+// import-path updates, so it stays reviewable from the diffstat.
 package handlers

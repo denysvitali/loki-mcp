@@ -63,8 +63,9 @@ containers' stdout/stderr through the Docker socket (`job=docker`), so the
 This is an MCP (Model Context Protocol) server that provides Grafana Loki query
 tools to AI assistants like Claude Desktop, Cursor, and n8n.
 
-A longer overview — request path, dependency direction, concurrency model — is in
-`docs/architecture.md`.
+Imports only point right:
+`main → cmd → internal/server → internal/handlers → internal/telemetry → internal/logging`
+(skipping levels is fine). depguard in `.golangci.yml` enforces it.
 
 ### Commands
 
@@ -94,7 +95,7 @@ so an unknown flag still gets the usage block.
 
 ### MCP SDK
 
-The official `github.com/modelcontextprotocol/go-sdk` (ADR 0005). Tools are
+The official `github.com/modelcontextprotocol/go-sdk`. Tools are
 registered with the typed `mcp.AddTool`, so the SDK validates arguments against
 the hand-written `*jsonschema.Schema` in `tools.go`, applies its defaults and
 binds into `LokiParams`. Handlers return plain Go errors; the SDK turns them
@@ -266,7 +267,7 @@ The contract every `loki_query` response honours:
 The module is `github.com/kaiko-ai/loki-mcp`.
 
 `go install github.com/kaiko-ai/loki-mcp@latest` does **not** work and is not
-expected to — see `docs/adr/0004-go-install-is-unsupported.md`. `go.mod` needs a
+expected to. `go.mod` needs a
 `replace` for `github.com/hashicorp/memberlist`, dragged in transitively by the
 LogQL parser `--query-filter` depends on, and `go install pkg@version` refuses
 modules with `replace` directives. Distribution is source builds, the release

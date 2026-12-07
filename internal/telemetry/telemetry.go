@@ -67,7 +67,7 @@ var (
 	// no I/O under the lock (Shutdown copies the slice out and invokes the
 	// functions after unlocking), and the process has exactly one telemetry
 	// stack, so contention is nonexistent.
-	//nolint:forbidigo // guards exactly one field, the package-level shutdowns slice; it is the innermost and only lock in the process, so there is no lock ordering to observe (never held across a call into other code — see docs/adr/0002-telemetry-shutdown-registry-keeps-a-mutex.md).
+	//nolint:forbidigo // guards exactly one field, the package-level shutdowns slice; it is the innermost and only lock in the process, so there is no lock ordering to observe (never held across a call into other code).
 	shutdownMu sync.Mutex
 	shutdowns  []func(context.Context) error
 

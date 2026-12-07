@@ -19,8 +19,7 @@ go build -o loki-mcp .        # or: make build
 Requires Go 1.26.4 or newer (see `go.mod`).
 
 `go install github.com/kaiko-ai/loki-mcp@latest` does **not** work, and this is
-an accepted constraint rather than an open bug — see
-[ADR 0004](docs/adr/0004-go-install-is-unsupported.md). In short: `--query-filter`
+an accepted constraint rather than an open bug. `--query-filter`
 is enforced by parsing LogQL with `github.com/grafana/loki/v3/pkg/logql/syntax`,
 that package transitively pulls in `github.com/grafana/dskit/kv/memberlist`,
 which needs Grafana's memberlist fork, which is only reachable through a
@@ -376,8 +375,7 @@ the SSE endpoint `http://your-server:8080/sse` and connect it to an AI Agent nod
 │   ├── server/          # MCP server construction, stdio and HTTP transports
 │   ├── logging/         # logrus setup (stderr)
 │   └── telemetry/       # OpenTelemetry providers and tool instrumentation
-├── docker/              # grafana/ and promtail/ configs, insert-loki-logs.sh
-└── docs/
+└── docker/              # grafana/ and promtail/ configs, insert-loki-logs.sh
 ```
 
 ## Development
