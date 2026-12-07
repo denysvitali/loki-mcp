@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 	"github.com/kaiko-ai/loki-mcp/internal/telemetry"
 )
 
@@ -107,7 +107,7 @@ mode explicitly:
 // handlerConfig is built once in PersistentPreRunE and read by the stdio and
 // http subcommands. Cobra gives no other way to pass state between a persistent
 // pre-run hook and a command's RunE.
-var handlerConfig handlers.Config
+var handlerConfig loki.Config
 
 // initLogging configures the global logger from the resolved flags.
 func initLogging() error {
@@ -128,11 +128,11 @@ func initTelemetry(ctx context.Context) error {
 
 // buildHandlerConfig assembles the immutable handler configuration and reports
 // what it decided.
-func buildHandlerConfig() (handlers.Config, error) {
+func buildHandlerConfig() (loki.Config, error) {
 	secretFilter := viper.GetBool("secret-filter")
 	queryFilter := viper.GetString("query-filter")
 
-	cfg, err := handlers.NewConfig(queryFilter, secretFilter)
+	cfg, err := loki.NewConfig(queryFilter, secretFilter)
 
 	// The secret-filter decision is reported before the query filter is
 	// validated, so an invalid --query-filter still logs it before failing.
@@ -143,7 +143,7 @@ func buildHandlerConfig() (handlers.Config, error) {
 	}
 
 	if err != nil {
-		return handlers.Config{}, err
+		return loki.Config{}, err
 	}
 	if queryFilter != "" {
 		logging.Infof("Query filter configured: %s", queryFilter)
@@ -157,14 +157,14 @@ func buildHandlerConfig() (handlers.Config, error) {
 // through runStdio, http through its own RunE — and no other command calls it
 // at all.
 func pingLoki() error {
-	params := &handlers.LokiParams{
+	params := &loki.Params{
 		URL:      viper.GetString("url"),
 		Username: viper.GetString("username"),
 		Password: viper.GetString("password"),
 		Token:    viper.GetString("token"),
 		Org:      viper.GetString("org-id"),
 	}
-	if err := handlers.PingLoki(params); err != nil {
+	if err := loki.PingLoki(params); err != nil {
 		return fmt.Errorf("loki connectivity check failed: %w", err)
 	}
 	logging.Infof("Loki reachable at %s", params.URL)

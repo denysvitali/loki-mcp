@@ -1,4 +1,4 @@
-// Package handlers implements every Loki-facing concern of this binary: the
+// Package loki implements every Loki-facing concern of this binary: the
 // MCP tool schemas, the tool handlers, and all the domain logic they call.
 //
 // # What belongs here
@@ -8,7 +8,7 @@
 //   - config.go — Config, the immutable process-wide handler configuration.
 //   - tools.go — the three mcp.Tool schemas (loki_query, loki_label_names,
 //     loki_label_values).
-//   - params.go — LokiParams, its viper-backed defaults, the shared
+//   - params.go — Params, its viper-backed defaults, the shared
 //     start/end resolution, and the logcli client constructor.
 //   - query.go, labels.go — the three tool handlers.
 //   - filter.go — LogQL parsing and injection of the configured stream
@@ -17,7 +17,7 @@
 //     keyword filtering, head/tail, regrouping.
 //   - secret_filter.go — the betterleaks scan that drops secret-bearing lines.
 //   - format.go — the Format type and the raw/json/text renderers.
-//   - loki_http.go — LokiHTTPClient, a hand-rolled client for the two label
+//   - loki_http.go — HTTPClient, a hand-rolled client for the two label
 //     endpoints, used only when a query filter must be passed to Loki.
 //
 // # What does not belong here
@@ -27,7 +27,7 @@
 // binding are cmd.
 //
 // That boundary has one deliberate leak, recorded rather than defended:
-// (*LokiParams).applyDefaults and the *Tool constructors call viper directly
+// (*Params).applyDefaults and the *Tool constructors call viper directly
 // to fill in connection defaults (url, username, password, token, org-id) that
 // the client did not supply. Nothing else in this package reads configuration
 // from anywhere but its Config.
@@ -49,11 +49,4 @@
 //
 // filterSecretEntries polls ctx.Done() during its CPU-bound scan; a cancelled
 // scan returns the entries filtered so far rather than an error.
-//
-// # The package name
-//
-// "handlers" names a layer, not a domain, and only two of these files hold
-// anything that is literally a handler. Renaming it to internal/loki is
-// planned as its own commit: nothing but the `git mv` and the mechanical
-// import-path updates, so it stays reviewable from the diffstat.
-package handlers
+package loki

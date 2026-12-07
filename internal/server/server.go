@@ -3,7 +3,7 @@ package server
 import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 	"github.com/kaiko-ai/loki-mcp/internal/telemetry"
 )
 
@@ -13,7 +13,7 @@ import (
 // middleware, so every tool call is traced and counted.
 //
 // version is advertised to clients as the server version and is otherwise
-// unused; the zero handlers.Config is accepted and means no query filter and
+// unused; the zero loki.Config is accepted and means no query filter and
 // no secret filtering.
 //
 // New only builds: it opens no listener, starts no goroutine and contacts
@@ -24,11 +24,11 @@ import (
 // Tools are registered with the typed mcp.AddTool, so the SDK validates every
 // call against the tool's schema, applies its defaults, and turns a handler's
 // Go error into an IsError result the model can read.
-func New(version string, cfg handlers.Config) *mcp.Server {
+func New(version string, cfg loki.Config) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "Loki MCP Server", Version: version}, nil)
 	s.AddReceivingMiddleware(telemetry.ToolMiddleware())
 
-	h := handlers.New(cfg)
+	h := loki.New(cfg)
 
 	queryTool := h.QueryTool()
 	if len(cfg.QueryFilter) > 0 {

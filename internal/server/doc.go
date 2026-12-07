@@ -12,9 +12,9 @@
 // # What does not belong here
 //
 // Tool implementations and anything that knows what a LogQL query is: that is
-// internal/handlers, which this package only wires up. Flag and environment
+// internal/loki, which this package only wires up. Flag and environment
 // parsing is cmd's job; both Run* functions take an already-built
-// handlers.Config and never read configuration themselves.
+// loki.Config and never read configuration themselves.
 //
 // # Concurrency and goroutine ownership
 //
@@ -32,7 +32,7 @@
 //
 // The *mcp.Server New returns serves many sessions concurrently (every HTTP
 // client gets one); the handlers it registers are safe for concurrent calls
-// (see internal/handlers).
+// (see internal/loki).
 //
 // # Shutdown is a bounded graceful drain
 //

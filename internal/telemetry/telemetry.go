@@ -7,7 +7,7 @@
 // Initialize is called once at startup by cmd and Shutdown once on the way
 // out; everything else here is safe to call before Initialize (it degrades to
 // no-ops) and safe for concurrent use. The package imports only
-// internal/logging: it must not reach up into handlers, server or cmd.
+// internal/logging: it must not reach up into loki, server or cmd.
 package telemetry
 
 import (

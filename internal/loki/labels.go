@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -12,10 +12,10 @@ import (
 
 // labelFetcher queries Loki for a label response. filter is the configured query
 // filter, or nil when queries are unrestricted.
-type labelFetcher func(ctx context.Context, params *LokiParams, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error)
+type labelFetcher func(ctx context.Context, params *Params, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error)
 
 // labelFormatter renders a label response using the client's requested format.
-type labelFormatter func(params *LokiParams, result *loghttp.LabelResponse) (string, error)
+type labelFormatter func(params *Params, result *loghttp.LabelResponse) (string, error)
 
 // HandleLabelNames serves a loki_label_names tool call, returning the label
 // names Loki knows about in the resolved time window, rendered in the
@@ -28,16 +28,16 @@ type labelFormatter func(params *LokiParams, result *loghttp.LabelResponse) (str
 //
 // With an empty query filter the request goes out through the logcli client
 // with no selector, so it returns every label in the window. With a filter
-// configured it goes out through LokiHTTPClient instead, carrying the filter
+// configured it goes out through HTTPClient instead, carrying the filter
 // as the endpoint's `query` parameter, because the logcli client cannot send
 // one — so the filter genuinely restricts the names returned.
 //
 // The detector is irrelevant here. Label names are never secret-scanned, and
 // neither head, tail, filter nor limit applies; whatever Loki returns is
 // returned.
-func (h *Handlers) HandleLabelNames(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
+func (h *Handlers) HandleLabelNames(ctx context.Context, _ *mcp.CallToolRequest, params Params) (*mcp.CallToolResult, any, error) {
 	return h.runLabelRequest(ctx, params, "labels query execution failed", fetchLabelNames,
-		func(params *LokiParams, result *loghttp.LabelResponse) (string, error) {
+		func(params *Params, result *loghttp.LabelResponse) (string, error) {
 			return formatLokiLabelsResults(result, params.Format)
 		})
 }
@@ -54,9 +54,9 @@ func (h *Handlers) HandleLabelNames(ctx context.Context, _ *mcp.CallToolRequest,
 // A missing `label` never reaches this function: the schema marks it required
 // and the SDK rejects the call. An explicit empty string does get through and
 // is passed to Loki as an empty label name, and Loki decides.
-func (h *Handlers) HandleLabelValues(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
+func (h *Handlers) HandleLabelValues(ctx context.Context, _ *mcp.CallToolRequest, params Params) (*mcp.CallToolResult, any, error) {
 	return h.runLabelRequest(ctx, params, "label values query execution failed", fetchLabelValues,
-		func(params *LokiParams, result *loghttp.LabelResponse) (string, error) {
+		func(params *Params, result *loghttp.LabelResponse) (string, error) {
 			return formatLokiLabelValuesResults(params.Label, result, params.Format)
 		})
 }
@@ -66,7 +66,7 @@ func (h *Handlers) HandleLabelValues(ctx context.Context, _ *mcp.CallToolRequest
 // formatter, and the wording of the fetch failure.
 func (h *Handlers) runLabelRequest(
 	ctx context.Context,
-	params LokiParams,
+	params Params,
 	fetchErrMsg string,
 	fetch labelFetcher,
 	format labelFormatter,
@@ -93,17 +93,17 @@ func (h *Handlers) runLabelRequest(
 
 // fetchLabelNames uses the HTTP client when a query filter is configured, because
 // only it can pass the filter selector to Loki; otherwise it uses the SDK client.
-func fetchLabelNames(ctx context.Context, params *LokiParams, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error) {
+func fetchLabelNames(ctx context.Context, params *Params, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error) {
 	if len(filter) > 0 {
-		return NewLokiHTTPClient(params).ListLabelNamesWithQuery(ctx, BuildFilterSelector(filter), start, end)
+		return NewHTTPClient(params).ListLabelNamesWithQuery(ctx, BuildFilterSelector(filter), start, end)
 	}
 	return newLokiClient(params).ListLabelNames(true, start, end)
 }
 
 // fetchLabelValues is fetchLabelNames for a single label's values.
-func fetchLabelValues(ctx context.Context, params *LokiParams, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error) {
+func fetchLabelValues(ctx context.Context, params *Params, filter []*labels.Matcher, start, end time.Time) (*loghttp.LabelResponse, error) {
 	if len(filter) > 0 {
-		return NewLokiHTTPClient(params).ListLabelValuesWithQuery(ctx, params.Label, BuildFilterSelector(filter), start, end)
+		return NewHTTPClient(params).ListLabelValuesWithQuery(ctx, params.Label, BuildFilterSelector(filter), start, end)
 	}
 	return newLokiClient(params).ListLabelValues(params.Label, true, start, end)
 }

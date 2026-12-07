@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 )
 
 // cobraBuiltins are the commands cobra injects on its own the first time
@@ -73,7 +73,7 @@ func TestInitLogging(t *testing.T) {
 }
 
 // TestBuildHandlerConfig pins how viper's secret-filter and query-filter keys
-// turn into a handlers.Config, and the log line each decision emits.
+// turn into a loki.Config, and the log line each decision emits.
 func TestBuildHandlerConfig(t *testing.T) {
 	t.Run("secret filter on, no query filter", func(t *testing.T) {
 		isolateViper(t)
@@ -123,7 +123,7 @@ func TestBuildHandlerConfig(t *testing.T) {
 
 		cfg, err := buildHandlerConfig()
 		require.Error(t, err)
-		assert.Equal(t, handlers.Config{}, cfg)
+		assert.Equal(t, loki.Config{}, cfg)
 		// The secret-filter decision is deliberately logged before the query
 		// filter is validated, so it survives the failure; the query-filter
 		// line never appears.
@@ -186,7 +186,7 @@ func TestPersistentPreRunESuccess(t *testing.T) {
 
 	prev := handlerConfig
 	t.Cleanup(func() { handlerConfig = prev })
-	handlerConfig = handlers.Config{}
+	handlerConfig = loki.Config{}
 
 	require.NoError(t, rootCmd.PersistentPreRunE(rootCmd, nil))
 	assert.NotNil(t, handlerConfig.Detector, "the hook publishes the built config")

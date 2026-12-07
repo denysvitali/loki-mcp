@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 )
 
 // HandleQuery serves a loki_query tool call: it takes the arguments the SDK
-// has already validated against QueryTool's schema and bound into LokiParams, ANDs the configured query filter into the client's LogQL,
+// has already validated against QueryTool's schema and bound into Params, ANDs the configured query filter into the client's LogQL,
 // runs a range query, post-processes the entries and renders them in the
 // requested format.
 //
@@ -47,7 +47,7 @@ import (
 //
 // ctx bounds the Loki request and is polled by the secret scan; a cancelled
 // scan yields the lines checked so far rather than an error.
-func (h *Handlers) HandleQuery(ctx context.Context, _ *mcp.CallToolRequest, params LokiParams) (*mcp.CallToolResult, any, error) {
+func (h *Handlers) HandleQuery(ctx context.Context, _ *mcp.CallToolRequest, params Params) (*mcp.CallToolResult, any, error) {
 	params.applyDefaults()
 
 	if params.Head > 0 && params.Tail > 0 {
@@ -82,7 +82,7 @@ func (h *Handlers) HandleQuery(ctx context.Context, _ *mcp.CallToolRequest, para
 
 // applyQueryFilter ANDs the configured stream selector into the client query.
 // It is a no-op when no filter is configured.
-func (h *Handlers) applyQueryFilter(params *LokiParams) error {
+func (h *Handlers) applyQueryFilter(params *Params) error {
 	if len(h.cfg.QueryFilter) == 0 {
 		return nil
 	}
@@ -96,7 +96,7 @@ func (h *Handlers) applyQueryFilter(params *LokiParams) error {
 }
 
 // runQueryRange executes the range query against Loki inside a span.
-func runQueryRange(ctx context.Context, params *LokiParams, start, end time.Time) (*loghttp.QueryResponse, error) {
+func runQueryRange(ctx context.Context, params *Params, start, end time.Time) (*loghttp.QueryResponse, error) {
 	limit := int(params.Limit)
 	if limit <= 0 {
 		limit = DefaultQueryLimit
@@ -135,7 +135,7 @@ func runQueryRange(ctx context.Context, params *LokiParams, start, end time.Time
 // applyPostProcessing rewrites result in place with the filtered, secret-scanned
 // and head/tail-limited entries, and returns a summary of what was omitted.
 // Non-stream and empty results are left untouched.
-func (h *Handlers) applyPostProcessing(ctx context.Context, result *loghttp.QueryResponse, params *LokiParams) SecretFilterSummary {
+func (h *Handlers) applyPostProcessing(ctx context.Context, result *loghttp.QueryResponse, params *Params) SecretFilterSummary {
 	if params.Filter == "" && params.Head <= 0 && params.Tail <= 0 && h.cfg.Detector == nil {
 		return SecretFilterSummary{}
 	}
@@ -159,7 +159,7 @@ func (h *Handlers) applyPostProcessing(ctx context.Context, result *loghttp.Quer
 // postProcessStreams flattens streams into a time-ordered entry list, applies
 // the keyword filter, drops lines containing secrets, applies head/tail and
 // regroups the survivors back into streams.
-func (h *Handlers) postProcessStreams(ctx context.Context, streams loghttp.Streams, params *LokiParams) (loghttp.Streams, SecretFilterSummary) {
+func (h *Handlers) postProcessStreams(ctx context.Context, streams loghttp.Streams, params *Params) (loghttp.Streams, SecretFilterSummary) {
 	entries := collectAndSortEntries(streams)
 
 	if params.Filter != "" {

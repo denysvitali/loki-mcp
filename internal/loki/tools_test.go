@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"encoding/json"

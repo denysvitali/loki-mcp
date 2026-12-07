@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ type Config struct {
 	// QueryFilter holds the matchers ANDed into every client query, prepended
 	// to the matchers the client supplied. Empty or nil means queries are
 	// unrestricted. For the two label tools a non-empty QueryFilter also
-	// changes which client is used: only LokiHTTPClient can pass a selector
+	// changes which client is used: only HTTPClient can pass a selector
 	// to Loki's label endpoints.
 	QueryFilter []*labels.Matcher
 	// Detector scans returned log lines for secrets; a line with any finding

@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -26,11 +26,11 @@ import (
 // not a data check.
 //
 // PingLoki bounds connection setup and response body reads by DefaultHTTPTimeout.
-func PingLoki(params *LokiParams) error {
+func PingLoki(params *Params) error {
 	return pingLokiWithTimeout(params, DefaultHTTPTimeout)
 }
 
-func pingLokiWithTimeout(params *LokiParams, timeout time.Duration) error {
+func pingLokiWithTimeout(params *Params, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -68,7 +68,7 @@ func (f pingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 // contract, so the tool descriptions in tools.go quote these values and must
 // be updated with them.
 const (
-	// DefaultHTTPTimeout bounds a single LokiHTTPClient request end to end,
+	// DefaultHTTPTimeout bounds a single HTTPClient request end to end,
 	// connection through body. It also bounds the startup PingLoki check.
 	// The logcli client used for query_range sets no timeout.
 	DefaultHTTPTimeout = 30 * time.Second
@@ -84,7 +84,7 @@ const (
 	DefaultLookback = 1 * time.Hour
 )
 
-// LokiParams is the union of the arguments of all three tools, bound from the
+// Params is the union of the arguments of all three tools, bound from the
 // MCP call's JSON arguments by mcp.AddTool, after schema validation and
 // defaulting. The json tags are the wire names and must match tools.go.
 //
@@ -105,7 +105,7 @@ const (
 // This is intended, and is centralised at the three conversion sites rather
 // than spread over the handler.
 //
-// The zero value is a valid starting point: (*LokiParams).applyDefaults fills
+// The zero value is a valid starting point: (*Params).applyDefaults fills
 // URL, Username, Password, Token and Org from viper and Format from "raw",
 // while Start and End are defaulted later by resolveTimeRange.
 //
@@ -115,7 +115,7 @@ const (
 // is now-DefaultLookback for Start and now for End — the two default
 // independently, so supplying only End still starts one hour before the
 // present moment rather than one hour before End.
-type LokiParams struct {
+type Params struct {
 	URL                 string  `json:"url"`
 	Username            string  `json:"username"`
 	Password            string  `json:"password"`
@@ -135,7 +135,7 @@ type LokiParams struct {
 }
 
 // applyDefaults fills in missing values from viper-bound config
-func (p *LokiParams) applyDefaults() {
+func (p *Params) applyDefaults() {
 	if p.URL == "" {
 		p.URL = viper.GetString("url")
 	}
@@ -161,7 +161,7 @@ func (p *LokiParams) applyDefaults() {
 // resolveTimeRange resolves the start/end window of a tool call. Both default
 // to a DefaultLookback-wide window ending now; either can be overridden by the
 // client. Every tool shares this rule, so it must change in one place.
-func resolveTimeRange(params *LokiParams) (start, end time.Time, err error) {
+func resolveTimeRange(params *Params) (start, end time.Time, err error) {
 	start = time.Now().Add(-DefaultLookback)
 	end = time.Now()
 
@@ -185,7 +185,7 @@ func resolveTimeRange(params *LokiParams) (start, end time.Time, err error) {
 }
 
 // newLokiClient creates a Loki client from the given parameters
-func newLokiClient(params *LokiParams) *client.DefaultClient {
+func newLokiClient(params *Params) *client.DefaultClient {
 	return &client.DefaultClient{
 		Address:     params.URL,
 		Username:    params.Username,

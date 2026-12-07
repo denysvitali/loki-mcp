@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 )
 
 // connect opens an in-memory client session against s, so tests exercise the
@@ -36,7 +36,7 @@ func connect(t *testing.T, s *mcp.Server) *mcp.ClientSession {
 }
 
 func TestNewRegistersExactlyThreeTools(t *testing.T) {
-	cs := connect(t, New("test-version", handlers.Config{}))
+	cs := connect(t, New("test-version", loki.Config{}))
 
 	res, err := cs.ListTools(t.Context(), nil)
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestNewRegistersExactlyThreeTools(t *testing.T) {
 func TestNew_QueryToolExposureAndFilter(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := handlers.NewConfig(`{namespace="prod"}`, false)
+	cfg, err := loki.NewConfig(`{namespace="prod"}`, false)
 	require.NoError(t, err)
 
 	captured := make(chan string, 1)
@@ -102,7 +102,7 @@ func TestNew_QueryToolExposureAndFilter(t *testing.T) {
 // a schema violation both come back as an IsError result carrying the
 // message, not as a JSON-RPC error the model never sees.
 func TestToolErrorsReachTheModel(t *testing.T) {
-	cs := connect(t, New("test-version", handlers.Config{}))
+	cs := connect(t, New("test-version", loki.Config{}))
 
 	tests := []struct {
 		name string
@@ -166,7 +166,7 @@ func TestNewMuxRouting(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mux := newMux(New("test-version", handlers.Config{}), tt.cfg)
+			mux := newMux(New("test-version", loki.Config{}), tt.cfg)
 			for path, want := range tt.patterns {
 				assert.Equal(t, want, routePattern(t, mux, path), "route for %s", path)
 			}
@@ -259,7 +259,7 @@ func startRunHTTP(t *testing.T, disableSSE bool) (addr string, errCh chan error)
 				Host:       "127.0.0.1",
 				Port:       port,
 				DisableSSE: disableSSE,
-			}, handlers.Config{})
+			}, loki.Config{})
 		}()
 		if err := waitForServer(t.Context(), addr, errCh); err == nil {
 			return addr, errCh

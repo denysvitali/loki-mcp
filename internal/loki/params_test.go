@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -19,14 +19,14 @@ func TestLokiParams_applyDefaults(t *testing.T) {
 	tests := []struct {
 		name      string
 		viperVals map[string]string
-		in        LokiParams
-		want      LokiParams
+		in        Params
+		want      Params
 	}{
 		{
 			name:      "empty params take every viper value",
 			viperVals: map[string]string{"url": "http://loki:3100", "username": "u", "password": "p", "token": "tok", "org-id": "org"},
-			in:        LokiParams{},
-			want: LokiParams{
+			in:        Params{},
+			want: Params{
 				URL:      "http://loki:3100",
 				Username: "u",
 				Password: "p",
@@ -38,7 +38,7 @@ func TestLokiParams_applyDefaults(t *testing.T) {
 		{
 			name:      "explicit params win over viper",
 			viperVals: map[string]string{"url": "http://loki:3100", "username": "u", "password": "p", "token": "tok", "org-id": "org"},
-			in: LokiParams{
+			in: Params{
 				URL:      "http://explicit:9999",
 				Username: "eu",
 				Password: "ep",
@@ -46,7 +46,7 @@ func TestLokiParams_applyDefaults(t *testing.T) {
 				Org:      "eorg",
 				Format:   "json",
 			},
-			want: LokiParams{
+			want: Params{
 				URL:      "http://explicit:9999",
 				Username: "eu",
 				Password: "ep",
@@ -58,20 +58,20 @@ func TestLokiParams_applyDefaults(t *testing.T) {
 		{
 			name:      "no viper values leaves fields empty but defaults format",
 			viperVals: nil,
-			in:        LokiParams{},
-			want:      LokiParams{Format: "raw"},
+			in:        Params{},
+			want:      Params{Format: "raw"},
 		},
 		{
 			name:      "format is only defaulted when empty",
 			viperVals: nil,
-			in:        LokiParams{Format: "text"},
-			want:      LokiParams{Format: "text"},
+			in:        Params{Format: "text"},
+			want:      Params{Format: "text"},
 		},
 		{
 			name:      "unrelated fields are untouched",
 			viperVals: nil,
-			in:        LokiParams{Query: `{job="api"}`, Label: "job", Limit: 5, Head: 2, Filter: "err", FilterCaseSensitive: true},
-			want:      LokiParams{Query: `{job="api"}`, Label: "job", Limit: 5, Head: 2, Filter: "err", FilterCaseSensitive: true, Format: "raw"},
+			in:        Params{Query: `{job="api"}`, Label: "job", Limit: 5, Head: 2, Filter: "err", FilterCaseSensitive: true},
+			want:      Params{Query: `{job="api"}`, Label: "job", Limit: 5, Head: 2, Filter: "err", FilterCaseSensitive: true, Format: "raw"},
 		},
 	}
 
@@ -93,11 +93,11 @@ func TestLokiParams_applyDefaults(t *testing.T) {
 	}
 }
 
-// TestNewLokiClient pins the mapping from LokiParams to the SDK client.
+// TestNewLokiClient pins the mapping from Params to the SDK client.
 func TestNewLokiClient(t *testing.T) {
 	t.Parallel()
 
-	params := &LokiParams{
+	params := &Params{
 		URL:      "http://loki:3100",
 		Username: "u",
 		Password: "p",
@@ -139,7 +139,7 @@ func TestPingLokiTimeout(t *testing.T) {
 			}))
 			defer srv.Close()
 			started := time.Now()
-			err := pingLokiWithTimeout(&LokiParams{URL: srv.URL}, 100*time.Millisecond)
+			err := pingLokiWithTimeout(&Params{URL: srv.URL}, 100*time.Millisecond)
 			if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("expected wrapped deadline error, got %v", err)
 			}
@@ -186,7 +186,7 @@ func TestPingLokiRequest(t *testing.T) {
 				_, _ = w.Write([]byte(`{"status":"success","data":[]}`))
 			}))
 			defer srv.Close()
-			err := PingLoki(&LokiParams{URL: srv.URL, Username: tc.username, Password: tc.password, Token: tc.token, Org: "tenant"})
+			err := PingLoki(&Params{URL: srv.URL, Username: tc.username, Password: tc.password, Token: tc.token, Org: "tenant"})
 			if (err != nil) != (tc.status != http.StatusOK) {
 				t.Fatalf("PingLoki returned %v for status %d", err, tc.status)
 			}

@@ -12,8 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 )
 
 // HTTPConfig is the listening configuration for RunHTTP. The zero value is
@@ -55,7 +55,7 @@ const defaultShutdownTimeout = 5 * time.Second
 // The deferred calls run last-in-first-out: stop() detaches the signal
 // handler (and ends the goroutine signal.NotifyContext owns) before
 // shutdownTelemetry() flushes telemetry, so telemetry shutdown stays last.
-func RunHTTP(version string, cfg HTTPConfig, handlerCfg handlers.Config) error {
+func RunHTTP(version string, cfg HTTPConfig, handlerCfg loki.Config) error {
 	defer shutdownTelemetry()
 
 	s := New(version, handlerCfg)

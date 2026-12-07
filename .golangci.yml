@@ -3,7 +3,7 @@ version: "2"
 run:
   timeout: 5m
   # Without this the //go:build integration files are invisible to every
-  # linter; internal/handlers/loki_integration_test.go is the largest file in
+  # linter; internal/loki/loki_integration_test.go is the largest file in
   # the tree.
   build-tags:
     - integration
@@ -41,7 +41,7 @@ linters:
     - forbidigo
     - misspell
   # paralleltest is deliberately NOT enabled: cmd, internal/logging and parts of
-  # internal/handlers are intentionally serial (viper, logrus and the
+  # internal/loki are intentionally serial (viper, logrus and the
   # betterleaks/tiktoken globals race under t.Parallel), so the linter would
   # need blanket per-package exclusions that make it meaningless.
 
@@ -74,15 +74,15 @@ linters:
     depguard:
       rules:
         # Dependency direction: imports only point right along
-        #   main -> cmd -> internal/server -> internal/handlers
+        #   main -> cmd -> internal/server -> internal/loki
         #        -> internal/telemetry -> internal/logging
         # Skipping levels is allowed; going left is not.
         logging:
           files:
             - '**/internal/logging/*.go'
           deny:
-            - pkg: github.com/kaiko-ai/loki-mcp/internal/handlers
-              desc: internal/logging is the leaf of the chain and must not import handlers
+            - pkg: github.com/kaiko-ai/loki-mcp/internal/loki
+              desc: internal/logging is the leaf of the chain and must not import loki
             - pkg: github.com/kaiko-ai/loki-mcp/internal/server
               desc: internal/logging is the leaf of the chain and must not import server
             - pkg: github.com/kaiko-ai/loki-mcp/internal/telemetry
@@ -93,20 +93,20 @@ linters:
           files:
             - '**/internal/telemetry/*.go'
           deny:
-            - pkg: github.com/kaiko-ai/loki-mcp/internal/handlers
-              desc: internal/telemetry sits below handlers; the tool middleware is handed to the server instead
+            - pkg: github.com/kaiko-ai/loki-mcp/internal/loki
+              desc: internal/telemetry sits below loki; the tool middleware is handed to the server instead
             - pkg: github.com/kaiko-ai/loki-mcp/internal/server
               desc: internal/telemetry sits below server; the tool middleware is handed to the server instead
             - pkg: github.com/kaiko-ai/loki-mcp/cmd
               desc: internal/telemetry must not import the command layer
-        handlers:
+        loki:
           files:
-            - '**/internal/handlers/*.go'
+            - '**/internal/loki/*.go'
           deny:
             - pkg: github.com/kaiko-ai/loki-mcp/internal/server
-              desc: internal/handlers holds Loki logic only; transport belongs to internal/server, which imports handlers
+              desc: internal/loki holds Loki logic only; transport belongs to internal/server, which imports loki
             - pkg: github.com/kaiko-ai/loki-mcp/cmd
-              desc: internal/handlers must not import the command layer; configuration is injected as handlers.Config
+              desc: internal/loki must not import the command layer; configuration is injected as loki.Config
         server:
           files:
             - '**/internal/server/*.go'

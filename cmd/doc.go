@@ -17,7 +17,7 @@
 // # What does not belong here
 //
 // Loki logic and MCP logic. This package only decides *what* to run and with
-// which configuration; internal/handlers owns everything Loki, internal/server
+// which configuration; internal/loki owns everything Loki, internal/server
 // owns transports.
 //
 // # Concurrency

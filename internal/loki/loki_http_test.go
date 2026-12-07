@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -55,13 +55,13 @@ func TestLokiHTTPClient_Paths(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		call        func(c *LokiHTTPClient) (*loghttp.LabelResponse, error)
+		call        func(c *HTTPClient) (*loghttp.LabelResponse, error)
 		wantPath    string
 		wantRawPath string
 	}{
 		{
 			name: "label names",
-			call: func(c *LokiHTTPClient) (*loghttp.LabelResponse, error) {
+			call: func(c *HTTPClient) (*loghttp.LabelResponse, error) {
 				return c.ListLabelNamesWithQuery(context.Background(), "", testStart, testEnd)
 			},
 			wantPath:    "/loki/api/v1/labels",
@@ -71,7 +71,7 @@ func TestLokiHTTPClient_Paths(t *testing.T) {
 			// An ordinary label name is byte-identical on the wire before and
 			// after the escaping fix below.
 			name: "label values",
-			call: func(c *LokiHTTPClient) (*loghttp.LabelResponse, error) {
+			call: func(c *HTTPClient) (*loghttp.LabelResponse, error) {
 				return c.ListLabelValuesWithQuery(context.Background(), "job", "", testStart, testEnd)
 			},
 			wantPath:    "/loki/api/v1/label/job/values",
@@ -84,7 +84,7 @@ func TestLokiHTTPClient_Paths(t *testing.T) {
 			// "we%252Fird%2520name", and briefly the unescaped "we/ird name",
 			// which Loki would have read as two path segments.
 			name: "label values escapes the label name exactly once",
-			call: func(c *LokiHTTPClient) (*loghttp.LabelResponse, error) {
+			call: func(c *HTTPClient) (*loghttp.LabelResponse, error) {
 				return c.ListLabelValuesWithQuery(context.Background(), "we/ird name", "", testStart, testEnd)
 			},
 			wantPath:    "/loki/api/v1/label/we/ird name/values",
@@ -97,7 +97,7 @@ func TestLokiHTTPClient_Paths(t *testing.T) {
 			t.Parallel()
 
 			srv, captured := newFakeLoki(t, http.StatusOK, labelResponseBody)
-			c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+			c := NewHTTPClient(&Params{URL: srv.URL})
 
 			resp, err := tt.call(c)
 			if err != nil {
@@ -127,7 +127,7 @@ func TestLokiHTTPClient_QueryParams(t *testing.T) {
 		t.Parallel()
 
 		srv, captured := newFakeLoki(t, http.StatusOK, labelResponseBody)
-		c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+		c := NewHTTPClient(&Params{URL: srv.URL})
 
 		if _, err := c.ListLabelNamesWithQuery(context.Background(), `{namespace="prod"}`, testStart, testEnd); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -148,7 +148,7 @@ func TestLokiHTTPClient_QueryParams(t *testing.T) {
 		t.Parallel()
 
 		srv, captured := newFakeLoki(t, http.StatusOK, labelResponseBody)
-		c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+		c := NewHTTPClient(&Params{URL: srv.URL})
 
 		if _, err := c.ListLabelValuesWithQuery(context.Background(), "job", "", testStart, testEnd); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -166,33 +166,33 @@ func TestLokiHTTPClient_AuthHeaders(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		params    LokiParams
+		params    Params
 		wantAuth  string
 		wantOrgID string
 	}{
 		{
 			name:     "basic auth",
-			params:   LokiParams{Username: "user", Password: "pass"},
+			params:   Params{Username: "user", Password: "pass"},
 			wantAuth: "Basic dXNlcjpwYXNz",
 		},
 		{
 			name:     "bearer token",
-			params:   LokiParams{Token: "tok"},
+			params:   Params{Token: "tok"},
 			wantAuth: "Bearer tok",
 		},
 		{
 			// The bearer token is set after basic auth, so it overwrites it.
 			name:     "bearer token wins over basic auth",
-			params:   LokiParams{Username: "user", Password: "pass", Token: "tok"},
+			params:   Params{Username: "user", Password: "pass", Token: "tok"},
 			wantAuth: "Bearer tok",
 		},
 		{
 			name:   "username without password is ignored",
-			params: LokiParams{Username: "user"},
+			params: Params{Username: "user"},
 		},
 		{
 			name:      "org id",
-			params:    LokiParams{Org: "tenant-1"},
+			params:    Params{Org: "tenant-1"},
 			wantOrgID: "tenant-1",
 		},
 		{
@@ -207,7 +207,7 @@ func TestLokiHTTPClient_AuthHeaders(t *testing.T) {
 			srv, captured := newFakeLoki(t, http.StatusOK, labelResponseBody)
 			params := tt.params
 			params.URL = srv.URL
-			c := NewLokiHTTPClient(&params)
+			c := NewHTTPClient(&params)
 
 			if _, err := c.ListLabelNamesWithQuery(context.Background(), "", testStart, testEnd); err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -231,7 +231,7 @@ func TestLokiHTTPClient_Errors(t *testing.T) {
 		t.Parallel()
 
 		srv, _ := newFakeLoki(t, http.StatusBadRequest, "bad selector")
-		c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+		c := NewHTTPClient(&Params{URL: srv.URL})
 
 		_, err := c.ListLabelNamesWithQuery(context.Background(), "", testStart, testEnd)
 		if err == nil {
@@ -246,7 +246,7 @@ func TestLokiHTTPClient_Errors(t *testing.T) {
 		t.Parallel()
 
 		srv, _ := newFakeLoki(t, http.StatusInternalServerError, "boom")
-		c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+		c := NewHTTPClient(&Params{URL: srv.URL})
 
 		_, err := c.ListLabelValuesWithQuery(context.Background(), "job", "", testStart, testEnd)
 		if err == nil {
@@ -261,7 +261,7 @@ func TestLokiHTTPClient_Errors(t *testing.T) {
 		t.Parallel()
 
 		srv, _ := newFakeLoki(t, http.StatusOK, "{not json")
-		c := NewLokiHTTPClient(&LokiParams{URL: srv.URL})
+		c := NewHTTPClient(&Params{URL: srv.URL})
 
 		_, err := c.ListLabelNamesWithQuery(context.Background(), "", testStart, testEnd)
 		if err == nil {
@@ -275,7 +275,7 @@ func TestLokiHTTPClient_Errors(t *testing.T) {
 	t.Run("invalid base URL", func(t *testing.T) {
 		t.Parallel()
 
-		c := NewLokiHTTPClient(&LokiParams{URL: "http://%zz"})
+		c := NewHTTPClient(&Params{URL: "http://%zz"})
 
 		_, err := c.ListLabelNamesWithQuery(context.Background(), "", testStart, testEnd)
 		if err == nil {
@@ -293,7 +293,7 @@ func TestLokiHTTPClient_Errors(t *testing.T) {
 		addr := srv.URL
 		srv.Close()
 
-		c := NewLokiHTTPClient(&LokiParams{URL: addr})
+		c := NewHTTPClient(&Params{URL: addr})
 
 		_, err := c.ListLabelValuesWithQuery(context.Background(), "job", "", testStart, testEnd)
 		if err == nil {

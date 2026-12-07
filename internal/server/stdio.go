@@ -9,8 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/kaiko-ai/loki-mcp/internal/handlers"
 	"github.com/kaiko-ai/loki-mcp/internal/logging"
+	"github.com/kaiko-ai/loki-mcp/internal/loki"
 	"github.com/kaiko-ai/loki-mcp/internal/telemetry"
 )
 
@@ -28,7 +28,7 @@ import (
 // may write there: internal/logging keeps every record on stderr and
 // telemetry's console exporters do the same, and a single stray line on stdout
 // corrupts the protocol and disconnects the client.
-func RunStdio(version string, cfg handlers.Config) error {
+func RunStdio(version string, cfg loki.Config) error {
 	logging.Info("Starting MCP server in stdio mode")
 	defer shutdownTelemetry()
 

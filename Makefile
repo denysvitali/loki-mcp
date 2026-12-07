@@ -25,7 +25,7 @@ test:
 	$(GOTEST) -v ./...
 
 test-integration:
-	$(GOTEST) -v -tags=integration ./internal/handlers -timeout 5m
+	$(GOTEST) -v -tags=integration ./internal/loki -timeout 5m
 
 test-all: test test-integration
 

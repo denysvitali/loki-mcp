@@ -12,10 +12,10 @@ make build                    # go build -o loki-mcp -v .
 make test                     # go test -v ./...
 
 # Run a single test
-go test -v ./internal/handlers -run TestFormatLokiResults_TimestampParsing
+go test -v ./internal/loki -run TestFormatLokiResults_TimestampParsing
 
 # Run the integration tests (build tag `integration`, needs a reachable Loki)
-make test-integration         # go test -v -tags=integration ./internal/handlers -timeout 5m
+make test-integration         # go test -v -tags=integration ./internal/loki -timeout 5m
 
 # Run tests with race detection
 go test -race ./...
@@ -64,7 +64,7 @@ This is an MCP (Model Context Protocol) server that provides Grafana Loki query
 tools to AI assistants like Claude Desktop, Cursor, and n8n.
 
 Imports only point right:
-`main → cmd → internal/server → internal/handlers → internal/telemetry → internal/logging`
+`main → cmd → internal/server → internal/loki → internal/telemetry → internal/logging`
 (skipping levels is fine). depguard in `.golangci.yml` enforces it.
 
 ### Commands
@@ -84,7 +84,7 @@ the explicit form in examples so the transport is visible in the config.
 
 `cmd/root.go`'s `PersistentPreRunE` runs before every runnable command: it
 initializes logging, initializes OpenTelemetry and builds the immutable
-`handlers.Config`. It deliberately does **not** ping Loki — cobra runs it for
+`loki.Config`. It deliberately does **not** ping Loki — cobra runs it for
 `version`, `help` and `completion` too, and those must work offline. The
 serving commands (`runStdio` and `http`'s `RunE`) call `pingLoki` from their own
 body instead, and a failed ping aborts them.
@@ -98,7 +98,7 @@ so an unknown flag still gets the usage block.
 The official `github.com/modelcontextprotocol/go-sdk`. Tools are
 registered with the typed `mcp.AddTool`, so the SDK validates arguments against
 the hand-written `*jsonschema.Schema` in `tools.go`, applies its defaults and
-binds into `LokiParams`. Handlers return plain Go errors; the SDK turns them
+binds into `Params`. Handlers return plain Go errors; the SDK turns them
 into `IsError` results the model can read. Don't switch to `Server.AddTool`:
 there a Go error becomes a JSON-RPC error the model never sees.
 
@@ -112,10 +112,10 @@ real clients keep stdin open.
 - `cmd/` - cobra commands, flag/env binding (viper), startup wiring. No Loki logic.
 - `internal/server/` - MCP server construction (`server.go`) and the two
   transports (`stdio.go`, `http.go`).
-- `internal/handlers/` - all Loki logic. Split by concept:
+- `internal/loki/` - all Loki logic. Split by concept:
   - `config.go` - `Config`, `NewConfig`, `Handlers`, `New`
   - `tools.go` - the three `mcp.Tool` schemas
-  - `params.go` - `LokiParams`, defaults, `resolveTimeRange`, `PingLoki`
+  - `params.go` - `Params`, defaults, `resolveTimeRange`, `PingLoki`
   - `query.go` - the `loki_query` handler
   - `labels.go` - the `loki_label_names` / `loki_label_values` handlers
   - `entries.go` - time parsing, entry flattening/sorting, keyword filter, head/tail
@@ -139,9 +139,9 @@ as `X-Scope-OrgID`.
 ### Handler configuration
 
 Handler config is immutable and injected, not global. `cmd/root.go` calls
-`handlers.NewConfig(queryFilter, secretFilter)` once at startup and passes the
-resulting `handlers.Config` to `server.RunStdio` / `server.RunHTTP`, which pass it
-to `handlers.New(cfg)`. `Config` holds the parsed query-filter matchers and the
+`loki.NewConfig(queryFilter, secretFilter)` once at startup and passes the
+resulting `loki.Config` to `server.RunStdio` / `server.RunHTTP`, which pass it
+to `loki.New(cfg)`. `Config` holds the parsed query-filter matchers and the
 secret detector (both nil when the feature is off). Nothing writes to it after
 construction, so no locks are involved. To add a handler-wide setting, add a field
 to `Config` and set it in `NewConfig`.
@@ -241,7 +241,7 @@ goes to stderr and is bridged into OTel logs when a logger provider is configure
 ### Output Formats
 
 The `format` parameter accepts `raw` (default), `json`, or `text`. Anything else is
-rejected by `Format.validate` in `internal/handlers/format.go`.
+rejected by `Format.validate` in `internal/loki/format.go`.
 
 The contract every `loki_query` response honours:
 

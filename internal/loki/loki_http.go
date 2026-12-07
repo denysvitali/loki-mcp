@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"github.com/grafana/loki/v3/pkg/loghttp"
 )
 
-// LokiHTTPClient talks to Loki's two label endpoints directly, over plain
+// HTTPClient talks to Loki's two label endpoints directly, over plain
 // HTTP, because the logcli client this codebase otherwise uses cannot send the
 // `query` parameter those endpoints accept. It exists for exactly that reason
 // and is used only when a query filter is configured; it does not implement
@@ -22,9 +22,9 @@ import (
 // connection setup and reading the body, on top of whatever deadline the
 // caller's context carries. Whichever fires first wins.
 //
-// A LokiHTTPClient is immutable after NewLokiHTTPClient and its methods are
+// An HTTPClient is immutable after NewHTTPClient and its methods are
 // safe for concurrent use, as is the *http.Client inside it.
-type LokiHTTPClient struct {
+type HTTPClient struct {
 	baseURL     string
 	username    string
 	password    string
@@ -33,7 +33,7 @@ type LokiHTTPClient struct {
 	httpClient  *http.Client
 }
 
-// NewLokiHTTPClient returns a client that copies its address and credentials
+// NewHTTPClient returns a client that copies its address and credentials
 // out of params; later changes to params do not affect it. It allocates a
 // dedicated http.Client with a DefaultHTTPTimeout timeout, so clients are
 // cheap but do not share a connection pool — one per request is the current
@@ -46,8 +46,8 @@ type LokiHTTPClient struct {
 // Token is set, and X-Scope-OrgID only when Org is set. Setting both Password
 // and Token sends both headers, with the bearer token overwriting the basic
 // Authorization header.
-func NewLokiHTTPClient(params *LokiParams) *LokiHTTPClient {
-	return &LokiHTTPClient{
+func NewHTTPClient(params *Params) *HTTPClient {
+	return &HTTPClient{
 		baseURL:     params.URL,
 		username:    params.Username,
 		password:    params.Password,
@@ -69,7 +69,7 @@ func NewLokiHTTPClient(params *LokiParams) *LokiHTTPClient {
 // transport failure, a body that is not a LabelResponse, and a base URL that
 // will not parse are likewise errors. On success the returned pointer is
 // always non-nil, though its Data may be empty.
-func (c *LokiHTTPClient) ListLabelNamesWithQuery(ctx context.Context, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
+func (c *HTTPClient) ListLabelNamesWithQuery(ctx context.Context, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
 	return c.fetchLabels(ctx, "/loki/api/v1/labels", "", query, start, end)
 }
 
@@ -83,7 +83,7 @@ func (c *LokiHTTPClient) ListLabelNamesWithQuery(ctx context.Context, query stri
 // percent-encoded in the other: a label containing "/" goes out as %2F, one
 // path segment, rather than as a path separator or as the double-encoded
 // %252F this used to send.
-func (c *LokiHTTPClient) ListLabelValuesWithQuery(ctx context.Context, labelName, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
+func (c *HTTPClient) ListLabelValuesWithQuery(ctx context.Context, labelName, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
 	const format = "/loki/api/v1/label/%s/values"
 	path := fmt.Sprintf(format, labelName)
 	rawPath := fmt.Sprintf(format, url.PathEscape(labelName))
@@ -94,7 +94,7 @@ func (c *LokiHTTPClient) ListLabelValuesWithQuery(ctx context.Context, labelName
 // the optional stream selector used to restrict the result; it is omitted when
 // empty. path is the decoded request path and rawPath its percent-encoded form,
 // which callers pass only when the two differ.
-func (c *LokiHTTPClient) fetchLabels(ctx context.Context, path, rawPath, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
+func (c *HTTPClient) fetchLabels(ctx context.Context, path, rawPath, query string, start, end time.Time) (*loghttp.LabelResponse, error) {
 	u, err := url.Parse(c.baseURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid base URL: %w", err)
@@ -141,7 +141,7 @@ func (c *LokiHTTPClient) fetchLabels(ctx context.Context, path, rawPath, query s
 // addAuthHeaders sets basic auth (only when both username and password are
 // present), the bearer token, and X-Scope-OrgID, skipping each when its value
 // is empty. A bearer token overwrites the Authorization header basic auth set.
-func (c *LokiHTTPClient) addAuthHeaders(req *http.Request) {
+func (c *HTTPClient) addAuthHeaders(req *http.Request) {
 	if c.username != "" && c.password != "" {
 		req.SetBasicAuth(c.username, c.password)
 	}

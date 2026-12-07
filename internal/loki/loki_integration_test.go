@@ -1,6 +1,6 @@
 //go:build integration
 
-package handlers
+package loki
 
 import (
 	"bytes"

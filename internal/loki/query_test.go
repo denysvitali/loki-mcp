@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"context"
@@ -55,9 +55,9 @@ func newFakeQueryLoki(t *testing.T, body string) (*httptest.Server, *url.Values)
 
 // toolHandler is the signature every tool handler has, as registered with
 // mcp.AddTool.
-type toolHandler func(context.Context, *mcp.CallToolRequest, LokiParams) (*mcp.CallToolResult, any, error)
+type toolHandler func(context.Context, *mcp.CallToolRequest, Params) (*mcp.CallToolResult, any, error)
 
-// invoke binds args into LokiParams the way mcp.AddTool does — a JSON round
+// invoke binds args into Params the way mcp.AddTool does — a JSON round
 // trip — and calls fn. Schema validation and defaulting are the SDK's and are
 // covered by the server package's tests, not here.
 func invoke(ctx context.Context, fn toolHandler, args map[string]any) (*mcp.CallToolResult, error) {
@@ -65,7 +65,7 @@ func invoke(ctx context.Context, fn toolHandler, args map[string]any) (*mcp.Call
 	if err != nil {
 		return nil, err
 	}
-	var params LokiParams
+	var params Params
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return nil, fmt.Errorf("invalid arguments: %w", err)
 	}

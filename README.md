@@ -361,7 +361,7 @@ the SSE endpoint `http://your-server:8080/sse` and connect it to an AI Agent nod
 ├── main.go              # 16 lines: sets the version string, calls cmd.Execute()
 ├── cmd/                 # cobra commands: root.go, stdio.go, http.go, version.go
 ├── internal/
-│   ├── handlers/        # MCP tool definitions and all Loki access
+│   ├── loki/            # MCP tool definitions and all Loki access
 │   │   ├── tools.go         # the three mcp.Tool schemas
 │   │   ├── query.go         # loki_query handler
 │   │   ├── labels.go        # loki_label_names / loki_label_values handlers
@@ -394,7 +394,7 @@ go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out
 Integration tests live behind the `integration` build tag and need Docker:
 
 ```bash
-go test -tags=integration ./internal/handlers -timeout 5m   # make test-integration
+go test -tags=integration ./internal/loki -timeout 5m   # make test-integration
 ```
 
 `make help` lists every target.

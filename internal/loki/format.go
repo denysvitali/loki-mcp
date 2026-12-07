@@ -1,4 +1,4 @@
-package handlers
+package loki
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 )
 
 // Format is the output format requested by a tool call. It stays a plain
-// string on the wire; LokiParams.Format holds the unvalidated client value and
+// string on the wire; Params.Format holds the unvalidated client value and
 // is converted here.
 //
 // Conversion is not validation. Format("yaml") is a perfectly good value of
@@ -23,7 +23,7 @@ type Format string
 // The three supported output formats. Anything else is rejected by validate
 // with an error naming all three. There is no default constant: an empty
 // Format is invalid, and "raw" is substituted upstream by
-// (*LokiParams).applyDefaults, not here.
+// (*Params).applyDefaults, not here.
 const (
 	// FormatRaw is one line per entry, "<timestamp> [<labels> ]<line>". It is
 	// what a client gets when it asks for nothing.
