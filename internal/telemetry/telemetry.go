@@ -29,7 +29,6 @@ import (
 	"go.opentelemetry.io/otel/exporters/stdout/stdoutlog"
 	"go.opentelemetry.io/otel/exporters/stdout/stdoutmetric"
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
-	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/metric"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -156,7 +155,7 @@ func Initialize(ctx context.Context, cfg Config) error {
 		errs = append(errs, err)
 	}
 	if loggerProvider != nil {
-		global.SetLoggerProvider(loggerProvider)
+		otel.SetLoggerProvider(loggerProvider)
 		shutdownFns = append(shutdownFns, loggerProvider.Shutdown)
 	}
 

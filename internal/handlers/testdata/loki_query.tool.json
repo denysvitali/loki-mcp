@@ -1,13 +1,12 @@
 {
   "annotations": {
-    "readOnlyHint": false,
-    "destructiveHint": true,
-    "idempotentHint": false,
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
     "openWorldHint": true
   },
   "description": "Run a LogQL query against Grafana Loki and return matching log entries. Results are post-processed (keyword filter, secret filtering, head/tail) and rendered in the requested format.",
   "inputSchema": {
-    "type": "object",
     "properties": {
       "direction": {
         "default": "backward",
@@ -75,7 +74,8 @@
     },
     "required": [
       "query"
-    ]
+    ],
+    "type": "object"
   },
   "name": "loki_query"
 }

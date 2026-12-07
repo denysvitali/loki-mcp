@@ -7,16 +7,9 @@ from collections import Counter
 from pathlib import Path
 
 
-ALLOWED_FINDINGS = {
-    "GO-2026-5662": (
-        "Prometheus stored-XSS advisory is currently reported with no fixed "
-        "version and is reachable through the Loki SDK dependency graph."
-    ),
-    "GO-2026-5932": (
-        "golang.org/x/crypto/openpgp is unmaintained with no fixed version. "
-        "It is pulled in transitively and is not called by this module."
-    ),
-}
+# OSV ID -> justification. Keep empty unless a finding has no fix and is
+# demonstrably unreachable; prune entries once govulncheck stops reporting them.
+ALLOWED_FINDINGS = {}
 
 
 def iter_json_objects(text):

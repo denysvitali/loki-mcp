@@ -5,6 +5,19 @@ import (
 	"github.com/spf13/viper"
 )
 
+// readOnlyAnnotations marks a tool as a side-effect-free read against an
+// external system. All three tools only read from Loki. mcp-go serializes the
+// spec's pessimistic defaults (destructive, not read-only) when no annotation
+// is set, which makes clients ask for confirmation on every call.
+func readOnlyAnnotations() mcp.ToolOption {
+	return mcp.WithToolAnnotation(mcp.ToolAnnotation{
+		ReadOnlyHint:    mcp.ToBoolPtr(true),
+		DestructiveHint: mcp.ToBoolPtr(false),
+		IdempotentHint:  mcp.ToBoolPtr(true),
+		OpenWorldHint:   mcp.ToBoolPtr(true),
+	})
+}
+
 // QueryTool returns the loki_query tool schema, to be registered against
 // (*Handlers).HandleQuery. `query` is the only required argument; every other
 // argument is optional and falls back to the server's configuration.
@@ -22,6 +35,7 @@ func (h *Handlers) QueryTool() mcp.Tool {
 
 	return mcp.NewTool("loki_query",
 		mcp.WithDescription("Run a LogQL query against Grafana Loki and return matching log entries. Results are post-processed (keyword filter, secret filtering, head/tail) and rendered in the requested format."),
+		readOnlyAnnotations(),
 		mcp.WithString("query",
 			mcp.Required(),
 			mcp.Description("LogQL log query string (for example: {app=\"api\"} |= \"error\")"),
@@ -86,6 +100,7 @@ func (h *Handlers) LabelNamesTool() mcp.Tool {
 
 	return mcp.NewTool("loki_label_names",
 		mcp.WithDescription("List label names known to Grafana Loki within the given time range."),
+		readOnlyAnnotations(),
 		mcp.WithString("url",
 			mcp.Description("Loki server URL (env: LOKI_URL)"),
 			mcp.DefaultString(lokiURL),
@@ -126,6 +141,7 @@ func (h *Handlers) LabelValuesTool() mcp.Tool {
 
 	return mcp.NewTool("loki_label_values",
 		mcp.WithDescription("List values for a specific label in Grafana Loki within the given time range."),
+		readOnlyAnnotations(),
 		mcp.WithString("label",
 			mcp.Required(),
 			mcp.Description("Label name to retrieve values for (for example: \"app\", \"namespace\", \"job\")"),

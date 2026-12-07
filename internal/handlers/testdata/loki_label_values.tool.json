@@ -1,13 +1,12 @@
 {
   "annotations": {
-    "readOnlyHint": false,
-    "destructiveHint": true,
-    "idempotentHint": false,
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
     "openWorldHint": true
   },
   "description": "List values for a specific label in Grafana Loki within the given time range.",
   "inputSchema": {
-    "type": "object",
     "properties": {
       "end": {
         "description": "End of the query window. Same formats as start. Default: now.",
@@ -50,7 +49,8 @@
     },
     "required": [
       "label"
-    ]
+    ],
+    "type": "object"
   },
   "name": "loki_label_values"
 }
