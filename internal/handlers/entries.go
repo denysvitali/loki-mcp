@@ -9,29 +9,29 @@ import (
 	"github.com/grafana/loki/v3/pkg/loghttp"
 )
 
-// parseTime accepts, in order: the literal "now"; a negative Go duration such
-// as "-1h" or "-30m", resolved against the present moment; RFC3339; and then
+// parseTime accepts, in order: the literal "now"; a lookback duration such
+// as "10m" or "-10m", subtracted from the present moment; RFC3339; and then
 // "2006-01-02T15:04:05", "2006-01-02 15:04:05" and "2006-01-02".
 //
 // Only RFC3339 carries a zone. The three fallback layouts have none, so
 // time.Parse reads them as UTC — a client that writes a local wall-clock time
 // without an offset gets a UTC instant, silently shifted.
 //
-// A leading "-" that is not a valid duration is not an error; it falls through
-// to the layout attempts. Anything none of them accepts returns "unsupported
-// time format: <input>".
+// Inputs that are not valid durations fall through to the timestamp layouts.
+// Unrecognized inputs return "unsupported time format: <input>".
 func parseTime(timeStr string) (time.Time, error) {
 	// Handle "now" keyword
 	if timeStr == "now" {
 		return time.Now(), nil
 	}
 
-	// Handle relative time strings like "-1h", "-30m"
-	if len(timeStr) > 0 && timeStr[0] == '-' {
-		duration, err := time.ParseDuration(timeStr)
-		if err == nil {
-			return time.Now().Add(duration), nil
-		}
+	// Both "10m" and "-10m" specify a lookback.
+	lookback := timeStr
+	if !strings.HasPrefix(lookback, "-") {
+		lookback = "-" + lookback
+	}
+	if offset, err := time.ParseDuration(lookback); err == nil {
+		return time.Now().Add(offset), nil
 	}
 
 	// Try parsing as RFC3339

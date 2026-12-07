@@ -190,6 +190,12 @@ func TestHandleLokiQuery_RequestParams(t *testing.T) {
 			wantQuery: `{job="api"}`,
 			wantLimit: "100",
 		},
+		{
+			name:      "limit that truncates to zero falls back to the default",
+			args:      map[string]any{"query": `{job="api"}`, "limit": 0.5},
+			wantQuery: `{job="api"}`,
+			wantLimit: "100",
+		},
 	}
 
 	for _, tt := range tests {

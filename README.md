@@ -101,7 +101,7 @@ parameters as `loki_label_names`.
 
 ### Time formats
 
-`start` and `end` accept `now`, a negative Go duration (`-1h`, `-30m`),
+`start` and `end` accept `now`, a Go lookback duration (`10m` and `-10m` both mean 10 minutes ago),
 RFC3339, `2006-01-02T15:04:05`, `2006-01-02 15:04:05`, or `2006-01-02`.
 
 ### Output contract

@@ -24,7 +24,7 @@ func TestParseTime(t *testing.T) {
 		{name: "now keyword", input: "now", useRel: true, relative: 0},
 		{name: "relative hours", input: "-1h", useRel: true, relative: -time.Hour},
 		{name: "relative minutes", input: "-30m", useRel: true, relative: -30 * time.Minute},
-		{name: "positive duration is not relative", input: "1h", wantErr: "unsupported time format: 1h"},
+		{name: "unsigned lookback", input: "10m", useRel: true, relative: -10 * time.Minute},
 		{
 			name:  "rfc3339",
 			input: "2024-01-15T10:30:45Z",
@@ -52,8 +52,7 @@ func TestParseTime(t *testing.T) {
 		},
 		{name: "garbage", input: "not a time", wantErr: "unsupported time format: not a time"},
 		{name: "empty", input: "", wantErr: "unsupported time format: "},
-		// Quirk: the leading "-" branch swallows the ParseDuration error and
-		// keeps going, so the reported error is the generic one.
+		// Invalid durations fall through to the generic time format error.
 		{name: "bad duration falls through", input: "-1x", wantErr: "unsupported time format: -1x"},
 		{name: "negative garbage falls through", input: "-nope", wantErr: "unsupported time format: -nope"},
 		{name: "negative date falls through", input: "-2024-01-15", wantErr: "unsupported time format: -2024-01-15"},

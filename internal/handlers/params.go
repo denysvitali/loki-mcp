@@ -109,7 +109,7 @@ const (
 // while Start and End are defaulted later by resolveTimeRange.
 //
 // Start and End are strings, not timestamps, and are parsed by parseTime:
-// "now", a negative Go duration such as "-30m", RFC3339, or one of three
+// "now", a lookback duration such as "10m" or "-10m", RFC3339, or one of three
 // zoneless layouts that are read as UTC. Empty means "use the default", which
 // is now-DefaultLookback for Start and now for End — the two default
 // independently, so supplying only End still starts one hour before the

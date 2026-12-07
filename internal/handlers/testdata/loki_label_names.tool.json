@@ -27,7 +27,7 @@
         "type": "string"
       },
       "start": {
-        "description": "Start of the query window. Accepts \"now\", negative durations like \"-1h\", RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago.",
+        "description": "Start of the query window. Accepts \"now\", lookback durations like \"10m\" or \"-10m\" (both mean 10 minutes ago), RFC3339, or \"2006-01-02T15:04:05\" / \"2006-01-02 15:04:05\" / \"2006-01-02\" (parsed as UTC). Default: 1h ago.",
         "type": "string"
       },
       "token": {

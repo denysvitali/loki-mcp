@@ -101,10 +101,9 @@ func (h *Handlers) applyQueryFilter(params *LokiParams) error {
 
 // runQueryRange executes the range query against Loki inside a span.
 func runQueryRange(ctx context.Context, params *LokiParams, start, end time.Time) (*loghttp.QueryResponse, error) {
-	limit := DefaultQueryLimit
-	if params.Limit > 0 {
-		// JSON numbers arrive as float64; fractional limits truncate.
-		limit = int(params.Limit)
+	limit := int(params.Limit)
+	if limit <= 0 {
+		limit = DefaultQueryLimit
 	}
 
 	var direction logproto.Direction
